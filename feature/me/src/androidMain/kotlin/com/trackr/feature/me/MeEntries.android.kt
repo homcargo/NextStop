@@ -19,17 +19,6 @@ actual fun EntryProviderScope<NavKey>.meEntries(navigator: Navigator) {
             viewModel = moreViewModel,
             onNavigateToAbout = dropUnlessResumed {
                 navigator.open(ScreenKey.About)
-            },
-            onNavigateToLineDetail = dropUnlessResumed { cityId, lineId, targetOrder, stopId, source, lineName ->
-                val lineDetailKey = ScreenKey.LineDetail(
-                    cityId = cityId,
-                    lineId = lineId,
-                    targetOrder = targetOrder,
-                    stopId = stopId,
-                    source = source,
-                    lineName = lineName
-                )
-                navigator.open(lineDetailKey)
             }
         )
     }

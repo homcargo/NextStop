@@ -13,15 +13,12 @@ import com.trackr.core.model.FavoriteGroup
 import com.trackr.core.model.FavoriteStationLine
 import com.trackr.core.model.GeoPoint
 import com.trackr.core.model.GroupCategory
-import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.core.model.TransitGroup
 import com.trackr.core.model.TransitLeg
 import com.trackr.data.repository.RouteGroupRepository
-import com.trackr.data.repository.ScheduledReminderRepository
 import com.trackr.data.repository.TransitRepository
-import com.trackr.util.ReminderAlarmScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -96,14 +93,6 @@ class StorageBackendTest {
         FavoriteGroup("gym", "健身", 2, false)
     )
 
-    private val reminders = listOf(
-        ScheduledReminder(
-            id = "rem-1", hour = 7, minute = 30, cityId = "051", cityName = "莆田", lineId = "100", lineName = "59",
-            direction = 1, endStopName = "大学城", targetStopId = "s7", targetStopName = "七站", targetOrder = 7,
-            autoStartLiveTracking = true
-        )
-    )
-
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
@@ -145,12 +134,6 @@ class StorageBackendTest {
             .putString("groups_list_json", json.encodeToString(routes))
             .putString("favorite_groups_list_json", json.encodeToString(favoriteGroups))
             .commit()
-        context.getSharedPreferences("trackr_scheduled_reminders", Context.MODE_PRIVATE).edit()
-            .putString("reminders_list_json", json.encodeToString(reminders))
-            .commit()
-        context.getSharedPreferences("trackr_reminder_schedule_state", Context.MODE_PRIVATE).edit()
-            .putLong("next_trigger_rem-1", 1_800_000_000_000L)
-            .commit()
     }
 
     private fun legacySnapshot(): Map<String, Map<String, *>> =
@@ -172,8 +155,6 @@ class StorageBackendTest {
         val history: List<String>,
         val routes: List<TransitGroup>,
         val favoriteGroups: List<FavoriteGroup>,
-        val reminders: List<ScheduledReminder>,
-        val trigger: Long?,
         val migrationVersion: Int
     )
 
@@ -181,7 +162,6 @@ class StorageBackendTest {
         val library = RouteGroupRepository.openFavorites(backend.favoritesStore)
         val transit = TransitRepository(context, TransitProviderCoordinator(emptyMap()), backend.transitStore, library, scope)
         val groups = RouteGroupRepository(library)
-        val rem = ScheduledReminderRepository(backend.reminderStore, ReminderAlarmScheduler(context, backend.reminderScheduleState))
         return Seen(
             city = transit.selectedCity.value,
             hasSavedCity = transit.hasSavedCity.value,
@@ -194,8 +174,6 @@ class StorageBackendTest {
             history = transit.searchHistory.value,
             routes = groups.groups.value,
             favoriteGroups = groups.favoriteGroups.value,
-            reminders = rem.reminders.value,
-            trigger = backend.reminderScheduleState.get("rem-1"),
             migrationVersion = runBlocking { backend.transitStore.favoritesGroupMigrationVersion() }
         )
     }
@@ -217,7 +195,6 @@ class StorageBackendTest {
         assertEquals(viaLegacy, viaNew)
         assertEquals(favorites, viaNew.favorites)
         assertEquals(routes, viaNew.routes)
-        assertEquals(1_800_000_000_000L, viaNew.trigger)
         assertTrue(viaNew.hasSavedCity)
     }
 

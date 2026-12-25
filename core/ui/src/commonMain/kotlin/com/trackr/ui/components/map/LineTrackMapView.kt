@@ -94,7 +94,6 @@ fun LineTrackMapView(
     onSelectBus: (LiveBus) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = TrackrTheme.colors
     val colorScheme = MaterialTheme.colorScheme
     val darkTheme = isSystemInDarkTheme()
     val density = LocalDensity.current
@@ -209,9 +208,13 @@ fun LineTrackMapView(
         }
     }
 
-    val routeColor = if (isOnBoard) colors.rail else colors.go
-    val gridBgColor = if (darkTheme) Color(0xFF10171B) else Color(0xFFEAECE6)
-    val gridLineColor = if (darkTheme) Color(0xFF1F2B32) else Color(0xFFD5DBD2)
+    // 线路地图语义配色：线路蓝色、在途车橙色、已到站红色、候车站绿色
+    val routeBlue = if (darkTheme) Color(0xFF5CA0FF) else Color(0xFF1664D8)
+    val inTransitOrange = if (darkTheme) Color(0xFFFFA726) else Color(0xFFF57C00)
+    val arrivedRed = if (darkTheme) Color(0xFFFF5252) else Color(0xFFD93025)
+    val boardingStopGreen = if (darkTheme) Color(0xFF34D399) else Color(0xFF129A63)
+    val gridBgColor = if (darkTheme) Color(0xFF0E1520) else Color(0xFFEEF4FB)
+    val gridLineColor = if (darkTheme) Color(0xFF1D2B3D) else Color(0xFFD6E3F2)
 
     if (allPointsForFit.isEmpty()) {
         Surface(
@@ -361,7 +364,7 @@ fun LineTrackMapView(
                     )
                     drawPath(
                         path = path,
-                        color = routeColor,
+                        color = routeBlue,
                         style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                     )
                     drawDirectionChevrons(screenTrack, Color.White.copy(alpha = 0.92f), spacingPx = 76.dp.toPx())
@@ -392,17 +395,17 @@ fun LineTrackMapView(
 
                     when {
                         isSelected -> {
-                            drawCircle(color = routeColor.copy(alpha = 0.22f), radius = 14.dp.toPx(), center = center)
+                            drawCircle(color = boardingStopGreen.copy(alpha = 0.24f), radius = 14.dp.toPx(), center = center)
                             drawCircle(color = Color.White, radius = 8.dp.toPx(), center = center)
-                            drawCircle(color = routeColor, radius = 5.5.dp.toPx(), center = center)
+                            drawCircle(color = boardingStopGreen, radius = 5.5.dp.toPx(), center = center)
                         }
                         isStart || isEnd -> {
-                            val badgeColor = if (isStart) colors.go else colorScheme.onSurface
+                            val badgeColor = if (isStart) routeBlue else colorScheme.onSurface
                             drawCircle(color = Color.White, radius = 7.5.dp.toPx(), center = center)
                             drawCircle(color = badgeColor, radius = 5.5.dp.toPx(), center = center)
                         }
                         else -> {
-                            drawCircle(color = routeColor, radius = 4.5.dp.toPx(), center = center)
+                            drawCircle(color = routeBlue, radius = 4.5.dp.toPx(), center = center)
                             drawCircle(color = Color.White, radius = 2.6.dp.toPx(), center = center)
                         }
                     }
@@ -422,15 +425,15 @@ fun LineTrackMapView(
                             text = text,
                             anchor = Offset(center.x, center.y - if (isSelected) 16.dp.toPx() else 10.dp.toPx()),
                             style = if (isSelected) selectedLabelStyle else labelStyle,
-                            bgColor = if (isSelected) routeColor else (if (darkTheme) Color(0xCC161D21) else Color(0xEEFFFFFF)),
-                            borderColor = if (isSelected) routeColor else colorScheme.outlineVariant,
+                            bgColor = if (isSelected) boardingStopGreen else (if (darkTheme) Color(0xCC141C27) else Color(0xEEFFFFFF)),
+                            borderColor = if (isSelected) boardingStopGreen else colorScheme.outlineVariant,
                             occupied = labelBoxes,
                             forceDraw = mustShow
                         )
                     }
                 }
 
-                // 5. 实时在途公交车标（含航向锥、状态色与车牌气泡）
+                // 5. 实时在途公交车标（在途橙色 / 已到站红色，含航向锥与车牌气泡）
                 val busLabelStyle = TextStyle(
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -443,17 +446,17 @@ fun LineTrackMapView(
                         return@forEach
                     }
                     val isLocked = lockedBusId != null && bus.busId == lockedBusId
-                    val busColor = when {
-                        isLocked -> colors.rail
-                        bus.isArrived -> colors.alert
-                        else -> colors.go
-                    }
+                    val busColor = if (bus.isArrived) arrivedRed else inTransitOrange
 
                     // 航向锥形指针（有航向数据时绘制）
                     if (bus.bearing > 0.0) {
                         drawHeadingPointer(center, bus.bearing, busColor, radiusPx = 12.dp.toPx())
                     }
-                    drawCircle(color = busColor.copy(alpha = 0.24f), radius = if (isLocked) 15.dp.toPx() else 11.dp.toPx(), center = center)
+                    if (isLocked) {
+                        drawCircle(color = routeBlue.copy(alpha = 0.28f), radius = 16.dp.toPx(), center = center)
+                    } else {
+                        drawCircle(color = busColor.copy(alpha = 0.24f), radius = 11.dp.toPx(), center = center)
+                    }
                     drawCircle(color = Color.White, radius = 8.dp.toPx(), center = center)
                     drawCircle(color = busColor, radius = 6.dp.toPx(), center = center)
 
@@ -488,7 +491,7 @@ fun LineTrackMapView(
                     Box(
                         modifier = Modifier
                             .size(7.dp)
-                            .background(routeColor, CircleShape)
+                            .background(routeBlue, CircleShape)
                     )
                     val sourceTag = when {
                         !showBasemap -> "纯矢量轨迹"
@@ -584,9 +587,10 @@ fun LineTrackMapView(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    LegendDot(color = colors.go, label = "在途车")
-                    LegendDot(color = colors.alert, label = "已到站")
-                    LegendDot(color = routeColor, label = if (isOnBoard) "下车站" else "候车站")
+                    LegendDot(color = routeBlue, label = "线路")
+                    LegendDot(color = inTransitOrange, label = "在途车")
+                    LegendDot(color = arrivedRed, label = "已到站")
+                    LegendDot(color = boardingStopGreen, label = if (isOnBoard) "下车站" else "候车站")
                 }
             }
         }

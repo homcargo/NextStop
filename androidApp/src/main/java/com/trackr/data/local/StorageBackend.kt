@@ -6,12 +6,8 @@ import androidx.datastore.core.CorruptionException
 import com.trackr.core.data.legacy.LegacyLibraryMigration
 import com.trackr.core.data.legacy.LegacySettingsMigration
 import com.trackr.core.data.local.FavoritesStore
-import com.trackr.core.data.local.ReminderStore
 import com.trackr.core.data.local.RoomDataStoreTransitStore
 import com.trackr.core.data.local.RoomFavoritesStore
-import com.trackr.core.data.local.RoomReminderScheduleStateStore
-import com.trackr.core.data.local.RoomReminderStore
-import com.trackr.core.data.local.SerialWriter
 import com.trackr.core.data.local.TransitLocalStore
 import com.trackr.core.data.repository.DataStoreTrackingSessionStore
 import com.trackr.core.data.repository.InMemoryTrackingSessionStore
@@ -25,9 +21,6 @@ import com.trackr.core.datastore.TrackrDataStoreFiles
 import com.trackr.core.datastore.createPreferencesDataStore
 import com.trackr.core.datastore.createTrackingSessionDataStore
 import com.trackr.core.datastore.trackrDataStorePath
-import com.trackr.util.CachedReminderScheduleState
-import com.trackr.util.ReminderScheduleState
-import com.trackr.util.SharedPrefsReminderScheduleState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,8 +45,6 @@ class StorageBackend private constructor(
     val transitStore: TransitLocalStore,
     /** 收藏合一（车、路线、收藏分组、合一索引；第 14 步） */
     val favoritesStore: FavoritesStore,
-    val reminderStore: ReminderStore,
-    val reminderScheduleState: ReminderScheduleState,
     /** 追踪会话（第 12 步）：新存储落 DataStore `tracking_session.json`；旧存储只在内存里（和之前一样，进程没了就没了） */
     val trackingSessionStore: TrackingSessionStore,
     /** 线路站表磁盘缓存（第 20 步）：新存储落 Room `line_stops_cache`；旧存储没有 */
@@ -93,10 +84,6 @@ class StorageBackend private constructor(
             return openLegacy(appContext, writeScope)
         }
 
-        private fun newWriter(scope: CoroutineScope) = SerialWriter(scope).apply {
-            onError = { Log.e(TAG, "写盘失败", it) }
-        }
-
         private fun openLegacy(
             context: Context,
             writeScope: CoroutineScope,
@@ -107,8 +94,6 @@ class StorageBackend private constructor(
                 usesNewStore = false,
                 transitStore = SharedPrefsTransitStore(context),
                 favoritesStore = SharedPrefsFavoritesStore(context),
-                reminderStore = SharedPrefsReminderStore(context),
-                reminderScheduleState = SharedPrefsReminderScheduleState(context),
                 trackingSessionStore = InMemoryTrackingSessionStore(),
                 lineStopsCache = NoLineStopsCache,
                 migrationReport = null,
@@ -163,11 +148,6 @@ class StorageBackend private constructor(
                         usesNewStore = true,
                         transitStore = RoomDataStoreTransitStore(database, settings),
                         favoritesStore = RoomFavoritesStore(database),
-                        reminderStore = RoomReminderStore(database),
-                        reminderScheduleState = CachedReminderScheduleState.create(
-                            RoomReminderScheduleStateStore(database),
-                            newWriter(writeScope)
-                        ),
                         trackingSessionStore = DataStoreTrackingSessionStore(trackingSession),
                         lineStopsCache = RoomLineStopsCache(database.lineStopsCache()) { System.currentTimeMillis() },
                         migrationReport = report,

@@ -14,14 +14,12 @@ import com.trackr.core.model.LiveBus
 import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.TransitCity
 import com.trackr.core.model.TransitCodeProvider
-import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.testing.FakeTrackingController
 import com.trackr.core.data.repository.RealtimeRepository
 import com.trackr.core.testing.FakeFavoritesRepository
 import com.trackr.core.testing.FakeRealtimeRepository
 import com.trackr.core.testing.FakeSettingsRepository
 import com.trackr.core.testing.MainDispatcherHolder
-import com.trackr.data.repository.FakeScheduledReminderRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -155,8 +153,7 @@ class LineDetailViewModelTest {
         targetOrder: Int? = null,
         stationId: String? = null,
         realtime: RealtimeRepository = fakeRepository.realtime,
-        cache: LineStopsCache = FakeLineStopsCache(),
-        reminders: FakeScheduledReminderRepository = FakeScheduledReminderRepository()
+        cache: LineStopsCache = FakeLineStopsCache()
     ): LineDetailViewModel {
         return LineDetailViewModel(
             cityId = "034",
@@ -167,7 +164,6 @@ class LineDetailViewModelTest {
             settings = fakeRepository.settings,
             favorites = fakeRepository.favoritesRepo,
             realtime = realtime,
-            reminderRepository = reminders,
             trackingRepository = trackingRepository,
             trackingController = trackingController,
             lineStopsCache = cache,
@@ -349,7 +345,6 @@ class LineDetailViewModelTest {
             settings = fakeRepository.settings,
             favorites = fakeRepository.favoritesRepo,
             realtime = fakeRepository.realtime,
-            reminderRepository = FakeScheduledReminderRepository(),
             trackingRepository = trackingRepository,
             trackingController = trackingController,
             enableAutoPolling = true
@@ -418,7 +413,6 @@ class LineDetailViewModelTest {
             settings = fakeRepository.settings,
             favorites = fakeRepository.favoritesRepo,
             realtime = fakeRepository.realtime,
-            reminderRepository = FakeScheduledReminderRepository(),
             trackingRepository = trackingRepository,
             trackingController = trackingController,
             enableAutoPolling = false,
@@ -441,7 +435,6 @@ class LineDetailViewModelTest {
             settings = fakeRepository.settings,
             favorites = fakeRepository.favoritesRepo,
             realtime = fakeRepository.realtime,
-            reminderRepository = FakeScheduledReminderRepository(),
             trackingRepository = trackingRepository,
             trackingController = trackingController,
             enableAutoPolling = false,
@@ -474,7 +467,6 @@ class LineDetailViewModelTest {
             settings = fakeRepository.settings,
             favorites = fakeRepository.favoritesRepo,
             realtime = repo,
-            reminderRepository = FakeScheduledReminderRepository(),
             trackingRepository = trackingRepository,
             trackingController = trackingController,
             enableAutoPolling = false
@@ -493,7 +485,6 @@ class LineDetailViewModelTest {
             settings = fakeRepository.settings,
             favorites = fakeRepository.favoritesRepo,
             realtime = repo,
-            reminderRepository = FakeScheduledReminderRepository(),
             trackingRepository = trackingRepository,
             trackingController = trackingController,
             enableAutoPolling = false
@@ -517,7 +508,6 @@ class LineDetailViewModelTest {
             settings = fakeRepository.settings,
             favorites = fakeRepository.favoritesRepo,
             realtime = repo,
-            reminderRepository = FakeScheduledReminderRepository(),
             trackingRepository = trackingRepository,
             trackingController = trackingController,
             enableAutoPolling = true
@@ -553,7 +543,6 @@ class LineDetailViewModelTest {
             settings = fakeRepository.settings,
             favorites = fakeRepository.favoritesRepo,
             realtime = repo,
-            reminderRepository = FakeScheduledReminderRepository(),
             trackingRepository = trackingRepository,
             trackingController = trackingController,
             enableAutoPolling = true
@@ -590,7 +579,6 @@ class LineDetailViewModelTest {
             settings = fakeRepository.settings,
             favorites = fakeRepository.favoritesRepo,
             realtime = repo,
-            reminderRepository = FakeScheduledReminderRepository(),
             trackingRepository = trackingRepository,
             trackingController = trackingController,
             enableAutoPolling = true
@@ -724,7 +712,6 @@ class LineDetailViewModelTest {
             settings = fakeRepository.settings,
             favorites = fakeRepository.favoritesRepo,
             realtime = repo,
-            reminderRepository = FakeScheduledReminderRepository(),
             trackingRepository = trackingRepository,
             trackingController = trackingController,
             enableAutoPolling = true,
@@ -816,31 +803,6 @@ class LineDetailViewModelTest {
 
         viewModel.openGroupPicker()
         assertFalse(viewModel.uiState.value.isGroupPickerOpen)
-    }
-
-    @Test
-    fun testSaveReminder_savesSelectedStopAndPostsMessage() = runTest(main.dispatcher) {
-        val reminders = FakeScheduledReminderRepository()
-        val viewModel = createViewModel(targetOrder = 2, reminders = reminders)
-        testScheduler.runCurrent()
-
-        viewModel.openReminderDialog()
-        assertTrue(viewModel.uiState.value.isReminderDialogOpen)
-
-        viewModel.saveReminder(hour = 7, minute = 30, daysOfWeek = setOf(2, 3, 4, 5, 6), autoStartTracking = true)
-        testScheduler.runCurrent()
-
-        assertFalse(viewModel.uiState.value.isReminderDialogOpen)
-        val saved: ScheduledReminder = reminders.reminders.value.single()
-        assertEquals("line_001", saved.lineId)
-        assertEquals("人民广场", saved.targetStopName)
-        assertEquals(2, saved.targetOrder)
-        assertEquals(3, saved.totalStops)
-        assertEquals("上海", saved.cityName)
-        assertTrue(saved.autoStartLiveTracking)
-        assertTrue(saved.id.isNotBlank())
-        val text = viewModel.uiState.value.userMessages.single().text
-        assertTrue(text.startsWith("已设好定时提醒：${saved.formatTime()}"), text)
     }
 
     @Test

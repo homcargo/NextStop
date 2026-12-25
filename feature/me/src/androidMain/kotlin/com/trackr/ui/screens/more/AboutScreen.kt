@@ -361,7 +361,7 @@ fun AboutScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Copyright (c) 2026 Trackr",
+                    text = "Copyright (c) 2026 NextStop",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                 )

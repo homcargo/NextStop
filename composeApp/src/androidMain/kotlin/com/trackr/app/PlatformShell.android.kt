@@ -87,7 +87,7 @@ internal actual fun PermissionOnboarding() {
             },
             text = {
                 Text(
-                    text = "候车点需要在使用时获取位置，用来查找附近车站、计算距离和查询实时到站信息。",
+                    text = "NextStop 需要在使用时获取位置，用来查找附近车站、计算距离和查询实时到站信息。",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },

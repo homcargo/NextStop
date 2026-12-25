@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -68,7 +69,6 @@ import com.trackr.core.designsystem.component.FullscreenLoadingView
 import com.trackr.core.designsystem.resources.Res
 import com.trackr.core.designsystem.resources.ic_arrow_drop_down
 import com.trackr.core.designsystem.resources.ic_back
-import com.trackr.core.designsystem.resources.ic_clock
 import com.trackr.core.designsystem.resources.ic_my_location
 import com.trackr.core.designsystem.resources.ic_play
 import com.trackr.core.designsystem.resources.ic_qr_code
@@ -92,7 +92,6 @@ import com.trackr.core.model.LineOperatingState
 import com.trackr.core.model.LiveBus
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.ui.components.HorizontalRouteRail
-import com.trackr.ui.components.ScheduledReminderDialog
 import com.trackr.ui.components.TransitCodeBottomSheet
 import com.trackr.ui.components.common.CrowdingGauge
 import com.trackr.ui.components.common.PlateBadge
@@ -108,6 +107,7 @@ import com.trackr.ui.screens.linedetail.components.BusTelemetryBottomSheet
 import com.trackr.ui.screens.linedetail.components.FavoriteGroupPickerSheet
 import com.trackr.ui.screens.linedetail.components.followingBusText
 import org.jetbrains.compose.resources.vectorResource
+import kotlin.math.abs
 
 /** 线路详情页发出的事件（无状态页面只发事件，见 [LineDetailRoute]） */
 sealed interface LineDetailEvent {
@@ -130,14 +130,6 @@ sealed interface LineDetailEvent {
     data class MoveToGroup(val groupId: String?) : LineDetailEvent
     data object OpenTimetable : LineDetailEvent
     data object DismissTimetable : LineDetailEvent
-    data object OpenReminder : LineDetailEvent
-    data object DismissReminder : LineDetailEvent
-    data class SaveReminder(
-        val hour: Int,
-        val minute: Int,
-        val daysOfWeek: Set<Int>,
-        val autoStartTracking: Boolean
-    ) : LineDetailEvent
     data object ToggleTracking : LineDetailEvent
     data class ConfirmBoarded(val preferredBus: LiveBus? = null) : LineDetailEvent
     data object StopTracking : LineDetailEvent
@@ -156,6 +148,13 @@ private fun railStartIndex(
     if (hasFollowCard) count++
     return count
 }
+
+/** 一次性站牌定位请求：用单调递增 [token] 驱动 LaunchedEffect，避免在协程内清空 key 导致动画自取消 */
+private data class RailScrollRequest(
+    val token: Long,
+    val order: Int,
+    val busProgress: Float? = null
+)
 
 /**
  * v4「站牌仪表台」线路详情页（无状态）：
@@ -182,8 +181,20 @@ fun LineDetailScreen(
     val live = state.live
 
     var focusingBus by remember(static?.line?.lineId) { mutableStateOf(false) }
-    var pendingScrollOrder by remember { mutableStateOf<Int?>(null) }
+    var scrollRequest by remember { mutableStateOf<RailScrollRequest?>(null) }
+    var nextScrollToken by remember { mutableLongStateOf(0L) }
+    var lastHandledScrollToken by remember { mutableLongStateOf(0L) }
     var swapRotationTarget by remember { mutableFloatStateOf(0f) }
+
+    fun requestScroll(order: Int?, busProgress: Float? = null) {
+        if (order == null) return
+        nextScrollToken += 1L
+        scrollRequest = RailScrollRequest(
+            token = nextScrollToken,
+            order = order,
+            busProgress = busProgress
+        )
+    }
 
     val message = state.userMessages.firstOrNull()
     LaunchedEffect(message?.id) {
@@ -199,7 +210,7 @@ fun LineDetailScreen(
         currentOnEvent(LineDetailEvent.MessageShown(message.id))
     }
 
-    // 横向模式下：加载完毕、切换方向、切回横向或改选站点时自动平滑居中到当前站
+    // 横向模式下：加载完毕、切换方向、切回横向或改选站点时自动平滑居中到当前站（不与主动「找车」冲突）
     LaunchedEffect(
         state.isHorizontalRail,
         state.activeTab,
@@ -209,36 +220,51 @@ fun LineDetailScreen(
     ) {
         val stops = static?.stops ?: return@LaunchedEffect
         val order = state.selectedStop?.order ?: return@LaunchedEffect
+        val hasUnhandledRequest = scrollRequest != null && scrollRequest?.token != lastHandledScrollToken
         if (state.isHorizontalRail &&
             state.activeTab == LineContentTab.RAIL &&
             horizontalRailController.viewportWidthPx > 0 &&
-            pendingScrollOrder == null
+            !focusingBus &&
+            !hasUnhandledRequest
         ) {
-            focusingBus = false
             horizontalRailController.centerOnOrder(stops, order, animate = true)
         }
     }
 
     // 统一响应「找车 / 回本站 / 点选焦点卡站名 / 横切竖」的一次性滚动请求
+    // 注意：只写 lastHandledScrollToken（非 key），绝不修改 key 本身，防止动画在首帧被 LaunchedEffect 自取消。
     LaunchedEffect(
-        pendingScrollOrder,
+        scrollRequest,
         state.activeTab,
         state.isHorizontalRail,
         horizontalRailController.viewportWidthPx > 0
     ) {
-        val order = pendingScrollOrder ?: return@LaunchedEffect
+        val req = scrollRequest ?: return@LaunchedEffect
+        if (req.token == lastHandledScrollToken) return@LaunchedEffect
         val stops = static?.stops ?: return@LaunchedEffect
         if (state.activeTab != LineContentTab.RAIL) return@LaunchedEffect
         if (state.isHorizontalRail) {
-            if (horizontalRailController.viewportWidthPx <= 0) return@LaunchedEffect
-            pendingScrollOrder = null
-            horizontalRailController.centerOnOrder(stops, order, animate = true)
+            if (horizontalRailController.viewportWidthPx <= 0) {
+                val railIndex = railStartIndex(
+                    hasError = state.errorMessage != null,
+                    hasFollowCard = state.panelMode == PanelMode.BUS_FOLLOW && state.followedBusId != null
+                )
+                listState.animateScrollToItem((railIndex - 1).coerceAtLeast(0))
+                return@LaunchedEffect
+            }
+            lastHandledScrollToken = req.token
+            horizontalRailController.centerOnOrder(
+                stops = stops,
+                order = req.order,
+                segmentProgress = req.busProgress,
+                animate = true
+            )
         } else {
-            pendingScrollOrder = null
+            lastHandledScrollToken = req.token
             val idx = railStartIndex(
                 hasError = state.errorMessage != null,
                 hasFollowCard = state.panelMode == PanelMode.BUS_FOLLOW && state.followedBusId != null
-            ) + routeRailItemIndex(stops, order)
+            ) + routeRailItemIndex(stops, req.order)
             listState.animateScrollToItem((idx - 2).coerceAtLeast(0))
         }
     }
@@ -263,7 +289,6 @@ fun LineDetailScreen(
                 isFavorite = state.isFavorite,
                 actionsEnabled = static != null && state.selectedStop != null,
                 onBack = { onEvent(LineDetailEvent.Back) },
-                onReminder = { onEvent(LineDetailEvent.OpenReminder) },
                 onToggleFavorite = { onEvent(LineDetailEvent.ToggleFavorite) }
             )
         },
@@ -278,7 +303,7 @@ fun LineDetailScreen(
                     onScrollToRail = {
                         focusingBus = false
                         onEvent(LineDetailEvent.SelectTab(LineContentTab.RAIL))
-                        pendingScrollOrder = state.selectedStop?.order
+                        requestScroll(state.selectedStop?.order)
                     },
                     onOpenTransitCode = { onEvent(LineDetailEvent.OpenTransitCode) }
                 )
@@ -320,7 +345,8 @@ fun LineDetailScreen(
                         buses.firstOrNull { it.busId == lockedBusId }
                     } else {
                         null
-                    } ?: ArrivalText.nearestBus(selectedOrder, buses) ?: buses.firstOrNull()
+                    } ?: ArrivalText.nearestBus(selectedOrder, buses)
+                        ?: buses.minByOrNull { abs(it.order - selectedOrder) }
                 }
 
                 LazyColumn(
@@ -342,11 +368,14 @@ fun LineDetailScreen(
                                 onEvent(LineDetailEvent.SelectTab(LineContentTab.RAIL))
                                 if (focusingBus) {
                                     focusingBus = false
-                                    pendingScrollOrder = state.selectedStop?.order
+                                    requestScroll(state.selectedStop?.order)
                                 } else {
                                     val bus = locateTargetBus ?: return@OperatingOverviewCard
                                     focusingBus = true
-                                    pendingScrollOrder = bus.order
+                                    requestScroll(
+                                        order = bus.order,
+                                        busProgress = if (bus.isArrived) null else bus.segmentProgress
+                                    )
                                 }
                             },
                             onToggleRailOrientation = {
@@ -354,7 +383,7 @@ fun LineDetailScreen(
                                 val switchingToVertical = state.isHorizontalRail
                                 onEvent(LineDetailEvent.ToggleRailOrientation)
                                 if (switchingToVertical && selectedOrder > 4) {
-                                    pendingScrollOrder = selectedOrder
+                                    requestScroll(selectedOrder)
                                 }
                             },
                             onSwitchDirection = {
@@ -384,7 +413,7 @@ fun LineDetailScreen(
                             onPickStop = {
                                 focusingBus = false
                                 onEvent(LineDetailEvent.SelectTab(LineContentTab.RAIL))
-                                pendingScrollOrder = state.selectedStop?.order
+                                requestScroll(state.selectedStop?.order)
                             },
                             onSelectAlertRule = { mins, stops ->
                                 onEvent(LineDetailEvent.SelectAlertRule(mins, stops))
@@ -559,20 +588,6 @@ fun LineDetailScreen(
         )
     }
 
-    // 定时提醒
-    val selectedStop = state.selectedStop
-    if (state.isReminderDialogOpen && static != null && selectedStop != null) {
-        ScheduledReminderDialog(
-            lineName = static.line.name,
-            endStopName = static.line.endStop,
-            targetStopName = selectedStop.name,
-            onDismissRequest = { onEvent(LineDetailEvent.DismissReminder) },
-            onConfirm = { hour, minute, daysOfWeek, autoStartTracking ->
-                onEvent(LineDetailEvent.SaveReminder(hour, minute, daysOfWeek, autoStartTracking))
-            }
-        )
-    }
-
     // 换分组
     if (state.isGroupPickerOpen) {
         FavoriteGroupPickerSheet(
@@ -593,7 +608,6 @@ private fun LineTopBar(
     isFavorite: Boolean,
     actionsEnabled: Boolean,
     onBack: () -> Unit,
-    onReminder: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
     TopAppBar(
@@ -624,9 +638,6 @@ private fun LineTopBar(
             }
         },
         actions = {
-            IconButton(onClick = onReminder, enabled = actionsEnabled) {
-                Icon(imageVector = vectorResource(Res.drawable.ic_clock), contentDescription = "定时提醒")
-            }
             IconButton(onClick = onToggleFavorite, enabled = actionsEnabled) {
                 Icon(
                     imageVector = vectorResource(if (isFavorite) Res.drawable.ic_star_filled else Res.drawable.ic_star),

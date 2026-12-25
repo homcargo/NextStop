@@ -66,7 +66,7 @@ class GithubUpdateChecker(
         for (url in endpointUrls) {
             try {
                 val response = httpClient.get(url) {
-                    header("User-Agent", "Trackr-Android-App/$currentVersionName")
+                    header("User-Agent", "NextStop-Android-App/$currentVersionName")
                     header("Cache-Control", "no-cache")
                 }
                 if (!response.status.isSuccess()) {

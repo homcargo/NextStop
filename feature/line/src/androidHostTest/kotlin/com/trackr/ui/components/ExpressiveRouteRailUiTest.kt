@@ -8,16 +8,25 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.trackr.core.designsystem.theme.TrackrTheme
+import com.trackr.core.model.BusLineDirection
 import com.trackr.core.model.BusStop
+import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.LiveBus
+import com.trackr.ui.screens.linedetail.LineDetailScreen
+import com.trackr.ui.screens.linedetail.LineDetailUiState
+import com.trackr.ui.screens.linedetail.LineLive
+import com.trackr.ui.screens.linedetail.LineStatic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h920dp")
 class ExpressiveRouteRailUiTest {
 
     @get:Rule
@@ -239,5 +248,106 @@ class ExpressiveRouteRailUiTest {
 
         composeTestRule.onNodeWithContentDescription("第 2 站 农业局").performClick()
         assertEquals(2, clickedStop?.order)
+    }
+
+    @Test
+    fun testLineDetailScreen_locateBusButton_scrollsHorizontalRailToBusAndBack() {
+        val stops = (1..25).map { i ->
+            BusStop(stopId = "s$i", name = "第${i}站", order = i)
+        }
+        val busAt18 = LiveBus(
+            busId = "bus_18",
+            plateOrFleetNo = "6508",
+            order = 18,
+            segmentProgress = 0.6f,
+            etaSeconds = 300
+        )
+        val line = BusLineDirection(
+            lineId = "line_16",
+            name = "16路",
+            direction = 0,
+            startStop = "第1站",
+            endStop = "第25站",
+            source = DataSourceType.SMARTBUS
+        )
+        val state = LineDetailUiState(
+            isLoading = false,
+            isHorizontalRail = true,
+            static = LineStatic(line = line, reverseDirection = null, stops = stops),
+            live = LineLive(buses = listOf(busAt18)),
+            selectedStop = stops.first()
+        )
+
+        composeTestRule.setContent {
+            TrackrTheme {
+                LineDetailScreen(state = state, onEvent = {})
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 初始在第 1 站：点击「定位最近车辆」后应真正滚动横向站牌使第 18 站的 6508 车进入可见区
+        composeTestRule.onNodeWithContentDescription("定位最近车辆").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overview_locate_bus_btn").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("回到当前站").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("车辆 6508 60%").assertIsDisplayed()
+
+        // 再次点击应滚回第 1 站并恢复「定位最近车辆」图标
+        composeTestRule.onNodeWithTag("overview_locate_bus_btn").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("定位最近车辆").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("第 1 站 第1站，已选中").assertIsDisplayed()
+    }
+
+    @Test
+    fun testLineDetailScreen_locateBusButton_scrollsVerticalRailToClosestBus() {
+        val stops = (1..25).map { i ->
+            BusStop(stopId = "s$i", name = "测试站$i", order = i)
+        }
+        val farBus = LiveBus(
+            busId = "bus_22",
+            plateOrFleetNo = "9900",
+            order = 22,
+            segmentProgress = 0.2f,
+            etaSeconds = 600
+        )
+        val closerBus = LiveBus(
+            busId = "bus_14",
+            plateOrFleetNo = "6508",
+            order = 14,
+            segmentProgress = 0.5f,
+            etaSeconds = 300
+        )
+        val line = BusLineDirection(
+            lineId = "line_16_v",
+            name = "16路",
+            direction = 0,
+            startStop = "测试站1",
+            endStop = "测试站25",
+            source = DataSourceType.SMARTBUS
+        )
+        val state = LineDetailUiState(
+            isLoading = false,
+            isHorizontalRail = false,
+            static = LineStatic(line = line, reverseDirection = null, stops = stops),
+            live = LineLive(buses = listOf(farBus, closerBus)),
+            selectedStop = stops.first()
+        )
+
+        composeTestRule.setContent {
+            TrackrTheme {
+                LineDetailScreen(state = state, onEvent = {})
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 竖向模式下点击「定位最近车辆」，应优先滚到离第 1 站更近的 14 站车辆（6508），而不是列表首项 22 站
+        composeTestRule.onNodeWithTag("overview_locate_bus_btn").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("测试站14").assertIsDisplayed()
+        composeTestRule.onNodeWithText("6508").assertIsDisplayed()
     }
 }

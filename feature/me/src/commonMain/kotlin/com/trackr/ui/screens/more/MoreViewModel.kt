@@ -4,9 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.trackr.core.data.repository.SettingsRepository
 import com.trackr.core.model.EngineMode
-import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitCodeProvider
-import com.trackr.data.repository.IScheduledReminderRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -24,13 +22,11 @@ data class MoreUiState(
     val showOnLockScreen: Boolean = true,
     val alightAlertMinutes: Int = 1,
     val waitAlertMinutes: Int = 2,
-    val alertThresholdStops: Int = 1,
-    val reminders: List<ScheduledReminder> = emptyList()
+    val alertThresholdStops: Int = 1
 )
 
 class MoreViewModel(
-    private val repository: SettingsRepository,
-    private val reminderRepository: IScheduledReminderRepository
+    private val repository: SettingsRepository
 ) : ViewModel() {
 
     val engineMode: StateFlow<EngineMode> = repository.engineMode
@@ -41,7 +37,6 @@ class MoreViewModel(
     val alightAlertMinutes: StateFlow<Int> = repository.alightAlertMinutes
     val waitAlertMinutes: StateFlow<Int> = repository.waitAlertMinutes
     val alertThresholdStops: StateFlow<Int> = repository.alertThresholdStops
-    val reminders: StateFlow<List<ScheduledReminder>> = reminderRepository.reminders
 
     private val alertPreferences = combine(
         isLiveNotificationEnabled, showOnLockScreen, alightAlertMinutes, waitAlertMinutes, alertThresholdStops
@@ -56,13 +51,12 @@ class MoreViewModel(
     }
 
     val uiState: StateFlow<MoreUiState> = combine(
-        alertPreferences, engineMode, nearbyStopsCount, preferredTransitCode, reminders
-    ) { alerts, source, count, code, scheduled ->
+        alertPreferences, engineMode, nearbyStopsCount, preferredTransitCode
+    ) { alerts, source, count, code ->
         alerts.copy(
             engineMode = source,
             nearbyStopsCount = count,
-            preferredTransitCode = code,
-            reminders = scheduled
+            preferredTransitCode = code
         )
     }.stateIn(
         scope = viewModelScope,
@@ -75,8 +69,7 @@ class MoreViewModel(
             showOnLockScreen = showOnLockScreen.value,
             alightAlertMinutes = alightAlertMinutes.value,
             waitAlertMinutes = waitAlertMinutes.value,
-            alertThresholdStops = alertThresholdStops.value,
-            reminders = reminders.value
+            alertThresholdStops = alertThresholdStops.value
         )
     )
 
@@ -112,18 +105,6 @@ class MoreViewModel(
     fun setPreferredTransitCode(provider: TransitCodeProvider) {
         viewModelScope.launch {
             repository.setPreferredTransitCodeProvider(provider)
-        }
-    }
-
-    fun toggleReminder(id: String, enabled: Boolean) {
-        viewModelScope.launch {
-            reminderRepository.toggleReminder(id, enabled)
-        }
-    }
-
-    fun deleteReminder(id: String) {
-        viewModelScope.launch {
-            reminderRepository.deleteReminder(id)
         }
     }
 }

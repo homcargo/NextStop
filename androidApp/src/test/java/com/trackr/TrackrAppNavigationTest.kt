@@ -43,7 +43,6 @@ import com.trackr.core.testing.FakeRealtimeRepository
 import com.trackr.core.testing.FakeSearchHistoryRepository
 import com.trackr.core.testing.FakeSettingsRepository
 import com.trackr.core.testing.FakeUserLocationStore
-import com.trackr.data.repository.FakeScheduledReminderRepository
 import com.trackr.feature.bus.home.BusHomeViewModel
 import com.trackr.ui.screens.linedetail.LineDetailViewModel
 import com.trackr.ui.screens.search.SearchViewModel
@@ -126,7 +125,6 @@ class TrackrAppNavigationTest {
                         settings = settings,
                         favorites = FakeFavoritesRepository(),
                         realtime = realtime,
-                        reminderRepository = FakeScheduledReminderRepository(),
                         trackingRepository = get(),
                         trackingController = get(),
                         lineStopsCache = get(),

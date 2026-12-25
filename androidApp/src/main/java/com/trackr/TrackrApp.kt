@@ -3,7 +3,6 @@ package com.trackr
 import android.app.Application
 import com.trackr.data.local.StorageBackend
 import com.trackr.data.repository.IRouteGroupRepository
-import com.trackr.data.repository.IScheduledReminderRepository
 import com.trackr.data.repository.ITransitRepository
 import com.trackr.di.AppScopeQualifier
 import com.trackr.di.appModules
@@ -31,7 +30,6 @@ class TrackrApp : Application() {
             get<StorageBackend>()
             // 三个仓库按原来的顺序在这里取一次（构建时读盘）
             get<ITransitRepository>()
-            get<IScheduledReminderRepository>()
             get<IRouteGroupRepository>()
             // 收藏真变了才同步桌面快捷方式和小组件（原来在 MainActivity 里，App 不打开就不同步）
             get<FavoritesShortcutWidgetSync>().start()

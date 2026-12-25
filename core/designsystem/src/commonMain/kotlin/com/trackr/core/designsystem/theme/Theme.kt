@@ -17,7 +17,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 
 /**
- * 候车点主题。固定站牌绿，保持到站、乘车和提醒的语义颜色。
+ * NextStop 蓝白主题。固定晴空钴蓝与纯净釉白，保持到站、乘车和提醒的语义颜色。
  *
  * 组件只读 `MaterialTheme.colorScheme/typography/shapes`、[TrackrTheme.colors]、[TrackrTheme.dimens]，
  * 不判断 [UiMode]；模式只在这里换 Token。

@@ -54,20 +54,20 @@ class TrackrThemeTest {
     @Test
     fun light_usesV4InstrumentPaletteAndSemanticColors() {
         val c = capture(darkTheme = false)
-        assertEquals(Color(0xFF006B54), c.primary)
-        assertEquals(Color(0xFFF3F6F5), c.background)
+        assertEquals(Color(0xFF1664D8), c.primary)
+        assertEquals(Color(0xFFF4F7FC), c.background)
         assertEquals(LightTrackrColors, c.colors)
-        assertEquals(Color(0xFF006B54), c.colors!!.go)
-        assertEquals(Color(0xFF1C4D8C), c.colors!!.rail)
-        assertEquals(Color(0xFFD84315), c.colors!!.alert)
-        assertEquals(Color(0xFF905500), c.colors!!.warn)
+        assertEquals(Color(0xFF1664D8), c.colors!!.go)
+        assertEquals(Color(0xFF0F3D8C), c.colors!!.rail)
+        assertEquals(Color(0xFFD93025), c.colors!!.alert)
+        assertEquals(Color(0xFFD97706), c.colors!!.warn)
     }
 
     @Test
     fun dark_usesV4DarkPalette() {
         val c = capture(darkTheme = true)
-        assertEquals(Color(0xFF2BD4A3), c.primary)
-        assertEquals(Color(0xFF0E1316), c.background)
+        assertEquals(Color(0xFF5CA0FF), c.primary)
+        assertEquals(Color(0xFF0C121A), c.background)
         assertEquals(DarkTrackrColors, c.colors)
     }
 

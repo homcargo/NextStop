@@ -67,14 +67,14 @@ class InAppUpdateController(
             fail("外部存储不可用，请用浏览器下载")
             return
         }
-        val relativePath = "updates/Trackr-$versionName.apk"
+        val relativePath = "updates/NextStop-$versionName.apk"
         targetFile = File(baseDir, relativePath).also {
             it.parentFile?.mkdirs()
             it.takeIf(File::exists)?.delete()
         }
 
         val request = DownloadManager.Request(Uri.parse(url))
-            .setTitle("候车点更新")
+            .setTitle("NextStop 更新")
             .setDescription("正在下载 v$versionName")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
             .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, relativePath)

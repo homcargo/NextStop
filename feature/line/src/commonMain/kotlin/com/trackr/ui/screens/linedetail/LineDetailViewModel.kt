@@ -22,12 +22,10 @@ import com.trackr.core.model.LegPhase
 import com.trackr.core.model.LineOperatingState
 import com.trackr.core.model.LineTimetable
 import com.trackr.core.model.LiveBus
-import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TrackPoint
 import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.TransitCodeProvider
-import com.trackr.data.repository.IScheduledReminderRepository
 import com.trackr.ui.util.FixedDelayPollingStrategy
 import com.trackr.ui.util.PollingCoordinator
 import kotlinx.coroutines.CancellationException
@@ -46,8 +44,6 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.time.Clock
-import kotlin.uuid.ExperimentalUuidApi
-import kotlin.uuid.Uuid
 
 /**
  * 主卡的三种内容
@@ -145,7 +141,6 @@ data class LineDetailUiState(
     /** 当前「线路 + 候车站」收藏所在分组；null = 不分组或没收藏 */
     val favoriteGroupId: String? = null,
     val isGroupPickerOpen: Boolean = false,
-    val isReminderDialogOpen: Boolean = false,
     val preferredTransitCodeProvider: TransitCodeProvider = TransitCodeProvider.ASK_ALWAYS,
     val isTransitCodeSheetOpen: Boolean = false,
     /** 当前追踪会话（页面据此判断「本站是否正在追踪」） */
@@ -183,7 +178,7 @@ data class LineDetailUiState(
 /**
  * 线路详情 ViewModel：
  * 站表先读磁盘缓存再等网络；每 10 秒轮询（只在页面 RESUMED 时）；选站后按该站拿精确 ETA；单车跟随；换向找同名站；
- * ☆ 一点即收藏（提示条可「换分组」）；定时提醒；追踪本站。
+ * ☆ 一点即收藏（提示条可「换分组」）；追踪本站。
  */
 @OptIn(ExperimentalAtomicApi::class)
 class LineDetailViewModel(
@@ -196,8 +191,6 @@ class LineDetailViewModel(
     private val settings: SettingsRepository,
     private val favorites: FavoritesRepository,
     private val realtime: RealtimeRepository,
-    /** 定时提醒仓库（顶栏时钟 → 定时提醒弹窗保存用） */
-    private val reminderRepository: IScheduledReminderRepository,
     /** 追踪会话（页面据此判断「本站是否正在追踪」） */
     private val trackingRepository: TrackingRepository,
     /** 追踪命令入口（开始 / 结束追踪本站） */
@@ -966,49 +959,6 @@ class LineDetailViewModel(
 
     fun dismissTimetable() {
         _uiState.update { it.copy(isTimetableSheetOpen = false) }
-    }
-
-    /** 顶栏时钟：定时提醒 */
-    fun openReminderDialog() {
-        if (_uiState.value.static == null || _uiState.value.selectedStop == null) return
-        _uiState.update { it.copy(isReminderDialogOpen = true) }
-    }
-
-    fun dismissReminderDialog() {
-        _uiState.update { it.copy(isReminderDialogOpen = false) }
-    }
-
-    /** 保存定时提醒（当前线路 + 候车站），保存后提示条报时间 */
-    @OptIn(ExperimentalUuidApi::class)
-    fun saveReminder(hour: Int, minute: Int, daysOfWeek: Set<Int>, autoStartTracking: Boolean) {
-        val state = _uiState.value
-        val static = state.static ?: return
-        val stop = state.selectedStop ?: return
-        _uiState.update { it.copy(isReminderDialogOpen = false) }
-        val line = static.line
-        val reminder = ScheduledReminder(
-            id = Uuid.random().toString(),
-            hour = hour,
-            minute = minute,
-            daysOfWeek = daysOfWeek,
-            cityId = cityId,
-            cityName = selectedCityName(),
-            lineId = line.lineId,
-            lineName = line.name,
-            direction = line.direction,
-            endStopName = line.endStop,
-            targetStopId = stop.stopId,
-            targetStopName = stop.name,
-            targetOrder = stop.order,
-            totalStops = static.stops.size,
-            dataSourceType = line.source,
-            mygolbsCityCode = line.mygolbsCityCode,
-            autoStartLiveTracking = autoStartTracking
-        )
-        viewModelScope.launch {
-            reminderRepository.saveReminder(reminder)
-            postMessage("已设好定时提醒：${reminder.formatTime()}（${reminder.formatRepeatSummary()}）")
-        }
     }
 
     fun openTransitCodeSheet() {

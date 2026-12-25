@@ -61,14 +61,6 @@ fun LineDetailRoute(
                 is LineDetailEvent.MoveToGroup -> viewModel.moveFavoriteToGroup(event.groupId)
                 LineDetailEvent.OpenTimetable -> viewModel.loadTimetable()
                 LineDetailEvent.DismissTimetable -> viewModel.dismissTimetable()
-                LineDetailEvent.OpenReminder -> viewModel.openReminderDialog()
-                LineDetailEvent.DismissReminder -> viewModel.dismissReminderDialog()
-                is LineDetailEvent.SaveReminder -> viewModel.saveReminder(
-                    hour = event.hour,
-                    minute = event.minute,
-                    daysOfWeek = event.daysOfWeek,
-                    autoStartTracking = event.autoStartTracking
-                )
                 LineDetailEvent.ToggleTracking -> {
                     if (state.isTrackingThisLine) {
                         viewModel.stopTracking()

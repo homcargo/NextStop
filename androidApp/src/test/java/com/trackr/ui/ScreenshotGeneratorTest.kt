@@ -24,7 +24,6 @@ import com.trackr.core.model.FavoriteStationLine
 import com.trackr.core.model.LiveBus
 import com.trackr.core.model.NearbyStop
 import com.trackr.core.model.NearbyStopLineStatus
-import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TrackingSessionState
 import com.trackr.core.model.TrackingTarget
 import com.trackr.core.model.TransitCity
@@ -33,7 +32,6 @@ import com.trackr.core.testing.FakeTrackingController
 import com.trackr.core.testing.FakeTransitCodeLauncher
 import com.trackr.data.location.AndroidLocationSource
 import com.trackr.data.location.AndroidMonotonicClock
-import com.trackr.data.repository.FakeScheduledReminderRepository
 import com.trackr.data.repository.FakeTransitRepository
 import com.trackr.feature.bus.home.BusHomeScreen
 import androidx.compose.runtime.collectAsState
@@ -282,7 +280,6 @@ class ScreenshotGeneratorTest {
             settings = fakeRepo,
             favorites = fakeRepo,
             realtime = fakeRepo,
-            reminderRepository = FakeScheduledReminderRepository(),
             trackingRepository = trackingRepository,
             trackingController = trackingController,
             enableAutoPolling = false
@@ -331,7 +328,6 @@ class ScreenshotGeneratorTest {
             settings = fakeRepo,
             favorites = fakeRepo,
             realtime = fakeRepo,
-            reminderRepository = FakeScheduledReminderRepository(),
             trackingRepository = trackingRepository,
             trackingController = trackingController,
             enableAutoPolling = false
@@ -802,8 +798,7 @@ class ScreenshotGeneratorTest {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     MoreScreen(
                         viewModel = vm,
-                        onNavigateToAbout = {},
-                        onNavigateToLineDetail = { _, _, _, _, _, _ -> }
+                        onNavigateToAbout = {}
                     )
                 }
             }
@@ -822,8 +817,7 @@ class ScreenshotGeneratorTest {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     MoreScreen(
                         viewModel = vm,
-                        onNavigateToAbout = {},
-                        onNavigateToLineDetail = { _, _, _, _, _, _ -> }
+                        onNavigateToAbout = {}
                     )
                 }
             }
@@ -867,45 +861,7 @@ class ScreenshotGeneratorTest {
 
     private fun setupMoreViewModel(): MoreViewModel {
         val fakeRepo = FakeTransitRepository(initialCity = shanghai)
-        val initialReminders = listOf(
-            ScheduledReminder(
-                id = "rem_morning",
-                enabled = true,
-                hour = 8,
-                minute = 15,
-                cityId = "034",
-                cityName = "上海",
-                lineId = "sh_71",
-                lineName = "71路中运量",
-                direction = 0,
-                endStopName = "申昆路枢纽站",
-                targetStopId = "s5",
-                targetStopName = "陕西北路",
-                targetOrder = 5,
-                autoStartLiveTracking = true
-            ),
-            ScheduledReminder(
-                id = "rem_evening",
-                enabled = true,
-                hour = 18,
-                minute = 30,
-                cityId = "034",
-                cityName = "上海",
-                lineId = "sh_20",
-                lineName = "20路 [百年电车]",
-                direction = 0,
-                endStopName = "中山公园",
-                targetStopId = "s_ja",
-                targetStopName = "静安寺",
-                targetOrder = 7,
-                autoStartLiveTracking = false
-            )
-        )
-        val fakeReminderRepo = FakeScheduledReminderRepository(initialReminders = initialReminders)
-        val vm = MoreViewModel(
-            repository = fakeRepo,
-            reminderRepository = fakeReminderRepo
-        )
+        val vm = MoreViewModel(repository = fakeRepo)
         mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
         return vm
     }

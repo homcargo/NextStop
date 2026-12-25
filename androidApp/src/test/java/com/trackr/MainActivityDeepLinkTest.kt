@@ -17,7 +17,6 @@ import com.trackr.core.testing.FakeLocationRepository
 import com.trackr.core.testing.FakeRealtimeRepository
 import com.trackr.core.testing.FakeSettingsRepository
 import com.trackr.core.testing.FakeUserLocationStore
-import com.trackr.data.repository.FakeScheduledReminderRepository
 import com.trackr.deeplink.DeepLinkIntents
 import com.trackr.feature.bus.home.BusHomeViewModel
 import com.trackr.startup.TrackrStartup
@@ -113,7 +112,6 @@ class MainActivityDeepLinkTest {
                         settings = settings,
                         favorites = FakeFavoritesRepository(),
                         realtime = realtime,
-                        reminderRepository = FakeScheduledReminderRepository(),
                         trackingRepository = get(),
                         trackingController = get(),
                         lineStopsCache = get(),

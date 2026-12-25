@@ -39,7 +39,6 @@ val lineModule = module {
             settings = get(),
             favorites = get(),
             realtime = get(),
-            reminderRepository = get(),
             trackingRepository = get(),
             trackingController = get(),
             lineStopsCache = get()

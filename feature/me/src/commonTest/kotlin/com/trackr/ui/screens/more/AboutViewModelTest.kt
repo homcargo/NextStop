@@ -45,7 +45,7 @@ class AboutViewModelTest {
             versionCode = 3,
             versionName = "0.0.3",
             changelog = "全新发布",
-            downloadUrl = "https://github.com/JIUSUIAN/Trackr/releases",
+            downloadUrl = "https://github.com/homcargo/NextStop/releases",
             forceUpdate = false
         )
         val fakeChecker = FakeUpdateChecker(UpdateCheckResult.HasUpdate(updateInfo, isForceUpdate = false))

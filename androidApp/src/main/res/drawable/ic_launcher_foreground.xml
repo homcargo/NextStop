@@ -1,17 +1,68 @@
-<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- 浅天蓝环形辅助轨道（几何和谐底环） -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#DCEBFF"
+        android:strokeWidth="3.6"
+        android:pathData="M54,27.5 A26.5,26.5 0 1,1 53.99,27.5 Z" />
+
+    <!-- 钴蓝几何线路主弧线（左下 138° 经顶部流畅延伸至右下 32° 候车站） -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#1664D8"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:pathData="M34.31,71.73 A26.5,26.5 0 1,1 76.47,68.04" />
+
+    <!-- 左上途经站微节点（白环 + 天蓝芯） -->
     <path
         android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M42 30H66C72.1 30 76 34.6 76 40.5V66.5Q76 71.5 71 72.2V75.5Q71 78 68.5 78H66.5Q64 78 64 75.5V72.3H44V75.5Q44 78 41.5 78H39.5Q37 78 37 75.5V72.2Q32 71.5 32 66.5V40.5C32 34.6 35.9 30 42 30Z M46 33.6H62A1.7 1.7 0 0 1 62 37H46A1.7 1.7 0 0 1 46 33.6Z M39.5 39.8H68.5Q73.2 39.8 73.2 44.5V54.8Q73.2 58.5 69.5 58.5H38.5Q34.8 58.5 34.8 54.8V44.5Q34.8 39.8 39.5 39.8Z M37 65.2A2.9 2.9 0 1 0 42.8 65.2A2.9 2.9 0 1 0 37 65.2Z M65.2 65.2A2.9 2.9 0 1 0 71 65.2A2.9 2.9 0 1 0 65.2 65.2Z" />
+        android:pathData="M35.26,31.66 A3.6,3.6 0 1,0 35.26,38.86 A3.6,3.6 0 1,0 35.26,31.66 Z" />
+    <path
+        android:fillColor="#4F94F8"
+        android:pathData="M35.26,33.06 A2.2,2.2 0 1,0 35.26,37.46 A2.2,2.2 0 1,0 35.26,33.06 Z" />
+
+    <!-- 居中流线型极简公交正面主体（钴蓝 #1664D8） -->
+    <path
+        android:fillColor="#1664D8"
+        android:pathData="M47.5,38.5 H60.5 C64.1,38.5 67,41.4 67,45 V61.5 C67,64.4 64.9,66.5 62.5,66.5 V68.4 C62.5,69.5 61.6,70.4 60.5,70.4 H59.5 C58.4,70.4 57.5,69.5 57.5,68.4 V66.5 H50.5 V68.4 C50.5,69.5 49.6,70.4 48.5,70.4 H47.5 C46.4,70.4 45.5,69.5 45.5,68.4 V66.5 C43.1,66.5 41,64.4 41,61.5 V45 C41,41.4 43.9,38.5 47.5,38.5 Z" />
+
+    <!-- 顶部路牌灯条（浅天蓝） -->
+    <path
+        android:fillColor="#A8CCFF"
+        android:pathData="M50.4,40.7 H57.6 A0.9,0.9 0 0,1 57.6,42.5 H50.4 A0.9,0.9 0 0,1 50.4,40.7 Z" />
+
+    <!-- 全景流线纯白前挡风玻璃 -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M34 48.2H66.3V50.2H34Z" />
+        android:pathData="M47.2,44.4 H60.8 C62.6,44.4 64,45.8 64,47.6 V52.4 C64,54.2 62.6,55.6 60.8,55.6 H47.2 C45.4,55.6 44,54.2 44,52.4 V47.6 C44,45.8 45.4,44.4 47.2,44.4 Z" />
+
+    <!-- 玻璃斜向轻高光（现代流线质感） -->
     <path
-        android:fillColor="#FFCB20"
-        android:pathData="M62.8 49.2A3.5 3.5 0 1 0 69.8 49.2A3.5 3.5 0 1 0 62.8 49.2Z" />
+        android:fillColor="#E8F2FF"
+        android:pathData="M55.8,44.4 H60.8 C62.6,44.4 64,45.8 64,47.6 V52.4 C64,54.2 62.6,55.6 60.8,55.6 H51.2 Z" />
+
+    <!-- 底部双纯白 LED 车灯 + 居中浅蓝格栅条 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M46.8,58.8 A2.0,2.0 0 1,0 46.8,62.8 A2.0,2.0 0 1,0 46.8,58.8 Z M61.2,58.8 A2.0,2.0 0 1,0 61.2,62.8 A2.0,2.0 0 1,0 61.2,58.8 Z" />
+    <path
+        android:fillColor="#99C2FF"
+        android:pathData="M52.0,60.0 H56.0 A0.8,0.8 0 0,1 56.0,61.6 H52.0 A0.8,0.8 0 0,1 52.0,60.0 Z" />
+
+    <!-- 右下翡翠绿候车站节点（柔光晕 + 纯白隔离环 + 翡翠绿芯） -->
+    <path
+        android:fillColor="#2E129A63"
+        android:pathData="M76.47,60.64 A7.4,7.4 0 1,0 76.47,75.44 A7.4,7.4 0 1,0 76.47,60.64 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M76.47,62.44 A5.6,5.6 0 1,0 76.47,73.64 A5.6,5.6 0 1,0 76.47,62.44 Z" />
+    <path
+        android:fillColor="#129A63"
+        android:pathData="M76.47,64.14 A3.9,3.9 0 1,0 76.47,71.94 A3.9,3.9 0 1,0 76.47,64.14 Z" />
 </vector>

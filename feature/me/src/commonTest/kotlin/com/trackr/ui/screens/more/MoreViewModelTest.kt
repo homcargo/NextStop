@@ -1,11 +1,9 @@
 package com.trackr.ui.screens.more
 
 import com.trackr.core.model.EngineMode
-import com.trackr.core.model.ScheduledReminder
 import com.trackr.core.model.TransitCodeProvider
 import com.trackr.core.testing.FakeSettingsRepository
 import com.trackr.core.testing.MainDispatcherHolder
-import com.trackr.data.repository.FakeScheduledReminderRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
@@ -21,18 +19,13 @@ class MoreViewModelTest {
     private val main = MainDispatcherHolder()
 
     private lateinit var fakeSettingsRepository: FakeSettingsRepository
-    private lateinit var fakeReminderRepository: FakeScheduledReminderRepository
     private lateinit var viewModel: MoreViewModel
 
     @BeforeTest
     fun setup() {
         main.install()
         fakeSettingsRepository = FakeSettingsRepository()
-        fakeReminderRepository = FakeScheduledReminderRepository()
-        viewModel = MoreViewModel(
-            repository = fakeSettingsRepository,
-            reminderRepository = fakeReminderRepository
-        )
+        viewModel = MoreViewModel(repository = fakeSettingsRepository)
     }
 
     @AfterTest
@@ -45,13 +38,11 @@ class MoreViewModelTest {
         assertEquals(EngineMode.CHELAILE, viewModel.engineMode.value)
         assertEquals(4, viewModel.nearbyStopsCount.value)
         assertEquals(TransitCodeProvider.ASK_ALWAYS, viewModel.preferredTransitCode.value)
-        assertTrue(viewModel.reminders.value.isEmpty())
 
         // 验证统一 MoreUiState
         assertEquals(EngineMode.CHELAILE, viewModel.uiState.value.engineMode)
         assertEquals(4, viewModel.uiState.value.nearbyStopsCount)
         assertEquals(TransitCodeProvider.ASK_ALWAYS, viewModel.uiState.value.preferredTransitCode)
-        assertTrue(viewModel.uiState.value.reminders.isEmpty())
     }
 
     @Test
@@ -115,40 +106,6 @@ class MoreViewModelTest {
         testScheduler.runCurrent()
         assertEquals(TransitCodeProvider.UNIONPAY, viewModel.preferredTransitCode.value)
         assertEquals(TransitCodeProvider.UNIONPAY, fakeSettingsRepository.preferredTransitCodeProvider.value)
-    }
-
-    @Test
-    fun testToggleAndDeleteReminder_updatesReminderRepository() = runTest(main.dispatcher) {
-        val reminder = ScheduledReminder(
-            id = "rem_001",
-            enabled = true,
-            hour = 8,
-            minute = 30,
-            cityId = "034",
-            cityName = "上海",
-            lineId = "line_101",
-            lineName = "101路",
-            direction = 0,
-            endStopName = "人民广场",
-            targetStopId = "stop_05",
-            targetStopName = "南京东路",
-            targetOrder = 5
-        )
-        fakeReminderRepository.saveReminder(reminder)
-        testScheduler.runCurrent()
-
-        assertEquals(1, viewModel.reminders.value.size)
-        assertTrue(viewModel.reminders.value.first().enabled)
-
-        // 切换禁用
-        viewModel.toggleReminder("rem_001", false)
-        testScheduler.runCurrent()
-        assertFalse(viewModel.reminders.value.first().enabled)
-
-        // 删除提醒
-        viewModel.deleteReminder("rem_001")
-        testScheduler.runCurrent()
-        assertTrue(viewModel.reminders.value.isEmpty())
     }
 
     @Test

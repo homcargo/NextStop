@@ -2,7 +2,6 @@ package com.trackr.di
 
 import com.trackr.core.data.local.FavoritesStore
 import com.trackr.core.data.local.LineStopsCache
-import com.trackr.core.data.local.ReminderStore
 import com.trackr.core.data.local.TransitLocalStore
 import com.trackr.core.data.provider.TransitProviderCoordinator
 import com.trackr.core.data.repository.DefaultFavoritesRepository
@@ -17,7 +16,6 @@ import com.trackr.core.data.repository.TrackingRepository
 import com.trackr.core.domain.platform.LocationSource
 import com.trackr.core.domain.platform.MapTileFetcher
 import com.trackr.core.domain.platform.MonotonicClock
-import com.trackr.core.domain.platform.ReminderAlarms
 import com.trackr.core.domain.platform.TrackingController
 import com.trackr.core.domain.platform.UpdateChecker
 import com.trackr.core.domain.tracking.TrackingEngine
@@ -35,16 +33,12 @@ import com.trackr.data.location.AndroidLocationSource
 import com.trackr.data.location.AndroidMonotonicClock
 import com.trackr.data.remote.update.GithubUpdateChecker
 import com.trackr.data.repository.IRouteGroupRepository
-import com.trackr.data.repository.IScheduledReminderRepository
 import com.trackr.data.repository.ITransitRepository
 import com.trackr.data.repository.RouteGroupRepository
-import com.trackr.data.repository.ScheduledReminderRepository
 import com.trackr.data.repository.TransitRepository
 import com.trackr.service.AndroidTrackingController
 import com.trackr.service.ArrivalAlertNotifier
 import com.trackr.service.LiveProgressNotifier
-import com.trackr.util.ReminderAlarmScheduler
-import com.trackr.util.ReminderScheduleState
 import com.trackr.widget.FavoritesShortcutWidgetSync
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
@@ -88,8 +82,6 @@ val appModule: Module = module {
     single { StorageBackend.open(androidContext(), get(AppScopeQualifier)) } onClose { it?.close() }
     single<TransitLocalStore> { get<StorageBackend>().transitStore }
     single<FavoritesStore> { get<StorageBackend>().favoritesStore }
-    single<ReminderStore> { get<StorageBackend>().reminderStore }
-    single<ReminderScheduleState> { get<StorageBackend>().reminderScheduleState }
     // 线路站表磁盘缓存（第 20 步，只用来先显示）
     single<LineStopsCache> { get<StorageBackend>().lineStopsCache }
 
@@ -109,9 +101,6 @@ val appModule: Module = module {
     single<FavoritesRepository> { get<DefaultFavoritesRepository>() }
     single<RealtimeRepository> { get<ITransitRepository>() }
     single<SearchHistoryRepository> { get<ITransitRepository>() }
-    single<IScheduledReminderRepository> {
-        ScheduledReminderRepository(store = get(), alarms = get())
-    }
     single<IRouteGroupRepository> {
         RouteGroupRepository(favorites = get<DefaultFavoritesRepository>())
     }
@@ -134,7 +123,6 @@ val appModule: Module = module {
         )
     }
     single { ArrivalAlertNotifier(get()) }
-    single<ReminderAlarms> { ReminderAlarmScheduler(androidContext(), get()) }
 
     // 追踪会话的唯一数据源（第 12 步）：UI、通知动作、追踪服务都读写它
     single<TrackingRepository> {

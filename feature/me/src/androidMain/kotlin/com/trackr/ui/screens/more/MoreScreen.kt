@@ -49,9 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trackr.core.domain.platform.TransitCodeLauncher
-import com.trackr.core.model.DataSourceType
 import com.trackr.core.model.TransitCodeProvider
-import com.trackr.ui.components.ScheduledRemindersBottomSheet
 import com.trackr.ui.components.common.DataSourcePickerSheet
 import com.trackr.ui.components.common.OptionRow
 import com.trackr.ui.components.common.OptionsSheet
@@ -65,8 +63,7 @@ private enum class SettingsSheet {
     ALIGHT_RULE,
     WAIT_RULE,
     SOURCE_PICKER,
-    TRANSIT_CODE,
-    REMINDERS
+    TRANSIT_CODE
 }
 
 object MoreScreenTags {
@@ -78,7 +75,6 @@ object MoreScreenTags {
     const val NEARBY_VALUE = "settings_nearby_value"
     const val SOURCE_ROW = "settings_source_row"
     const val TRANSIT_CODE_ROW = "settings_transit_code_row"
-    const val REMINDERS_ROW = "settings_reminders_row"
     const val LIVE_NOTIFY_TOGGLE = "settings_live_notify_toggle"
     const val SYSTEM_NOTIFICATIONS = "settings_system_notifications"
     const val ABOUT_ROW = "settings_about_row"
@@ -88,7 +84,6 @@ object MoreScreenTags {
 fun MoreScreen(
     viewModel: MoreViewModel = koinViewModel(),
     onNavigateToAbout: () -> Unit,
-    onNavigateToLineDetail: (cityId: String, lineId: String, targetOrder: Int, stopId: String, source: DataSourceType, lineName: String) -> Unit,
     liveUpdateSettings: LiveUpdateSettings = koinInject(),
     transitCodeLauncher: TransitCodeLauncher = koinInject()
 ) {
@@ -194,23 +189,6 @@ fun MoreScreen(
                 }
             }
         }
-        SettingsSheet.REMINDERS -> ScheduledRemindersBottomSheet(
-            reminders = state.reminders,
-            onDismissRequest = { activeSheet = null },
-            onToggleReminder = { id, enabled -> viewModel.toggleReminder(id, enabled) },
-            onDeleteReminder = { id -> viewModel.deleteReminder(id) },
-            onNavigateToLine = { reminder ->
-                activeSheet = null
-                onNavigateToLineDetail(
-                    reminder.cityId,
-                    reminder.lineId,
-                    reminder.targetOrder,
-                    reminder.targetStopId,
-                    reminder.dataSourceType,
-                    reminder.lineName
-                )
-            }
-        )
 
         null -> Unit
     }
@@ -267,11 +245,6 @@ private fun SettingsContent(
                     value = alertLabel(state.alightAlertMinutes, state.alertThresholdStops),
                     tag = MoreScreenTags.ALIGHT_RULE_ROW
                 ) { onOpen(SettingsSheet.ALIGHT_RULE) }
-                LinkRow(
-                    title = "定时提醒",
-                    value = if (state.reminders.isEmpty()) "未设置" else "${state.reminders.size} 个",
-                    tag = MoreScreenTags.REMINDERS_ROW
-                ) { onOpen(SettingsSheet.REMINDERS) }
 
                 SectionDivider()
                 SectionTitle(TrackrIcons.Bus, "首页与乘车码")
@@ -296,7 +269,7 @@ private fun SettingsContent(
                     external = true,
                     onClick = onSystemSettings
                 )
-                LinkRow("关于候车点", "", MoreScreenTags.ABOUT_ROW, onClick = onAbout)
+                LinkRow("关于 NextStop", "", MoreScreenTags.ABOUT_ROW, onClick = onAbout)
             }
         }
     }

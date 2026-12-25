@@ -14,7 +14,6 @@ import com.trackr.core.designsystem.theme.TrackrTheme
 import com.trackr.core.model.EngineMode
 import com.trackr.core.testing.FakeSettingsRepository
 import com.trackr.core.testing.FakeTransitCodeLauncher
-import com.trackr.data.repository.FakeScheduledReminderRepository
 import com.trackr.ui.platform.LiveUpdateSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,8 +46,7 @@ class MoreScreenTest {
     @Test
     fun settingsScreen_groupsPreferences_andUpdatesStepperAndToggles() {
         val settingsRepo = FakeSettingsRepository()
-        val reminderRepo = FakeScheduledReminderRepository()
-        val viewModel = MoreViewModel(settingsRepo, reminderRepo)
+        val viewModel = MoreViewModel(settingsRepo)
         var aboutClicked = false
 
         composeTestRule.setContent {
@@ -56,7 +54,6 @@ class MoreScreenTest {
                 MoreScreen(
                     viewModel = viewModel,
                     onNavigateToAbout = { aboutClicked = true },
-                    onNavigateToLineDetail = { _, _, _, _, _, _ -> },
                     liveUpdateSettings = fakeLiveUpdateSettings,
                     transitCodeLauncher = FakeTransitCodeLauncher()
                 )

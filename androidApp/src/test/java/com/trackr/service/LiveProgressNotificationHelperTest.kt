@@ -436,7 +436,7 @@ class LiveProgressNotificationHelperTest {
         val public = notification.publicVersion
         assertNotNull(public)
         val title = public!!.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
-        assertEquals("候车点 · 追踪中", title)
+        assertEquals("NextStop · 追踪中", title)
         assertNull(public.extras.getCharSequence(Notification.EXTRA_TEXT))
         assertTrue(public.actions.isNullOrEmpty())
         // 完整版照旧

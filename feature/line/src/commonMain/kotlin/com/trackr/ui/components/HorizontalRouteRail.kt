@@ -87,14 +87,27 @@ class HorizontalRailScrollController(
     internal var startPadPx: Float = 0f
     internal var stopCount: Int = 0
 
-    /** 将下标 [index] 对应的站点平滑居中到横向视口中央。 */
-    suspend fun centerOnIndex(index: Int, animate: Boolean = true) {
+    /**
+     * 将下标 [index] 对应的站点（或驶向该站途中的 [segmentProgress] 车位）平滑居中到横向视口中央。
+     *
+     * @param segmentProgress 非空且在 0..1 之间时，按车辆实际站间投影坐标居中，否则居中在站点节点上。
+     */
+    suspend fun centerOnIndex(
+        index: Int,
+        segmentProgress: Float? = null,
+        animate: Boolean = true
+    ) {
         if (stopCount <= 0 || stopPitchPx <= 0f) return
         val clamped = index.coerceIn(0, stopCount - 1)
-        val centerX = startPadPx + clamped * stopPitchPx + stopPitchPx / 2f
+        val stopCenterX = startPadPx + clamped * stopPitchPx + stopPitchPx / 2f
+        val centerX = if (segmentProgress != null && clamped > 0) {
+            stopCenterX - (1f - segmentProgress.coerceIn(0f, 1f)) * stopPitchPx
+        } else {
+            stopCenterX
+        }
         val target = (centerX - viewportWidthPx / 2f).roundToInt().coerceAtLeast(0)
         val maxScroll = scrollState.maxValue
-        val finalTarget = if (maxScroll > 0) target.coerceIn(0, maxScroll) else target
+        val finalTarget = if (maxScroll != Int.MAX_VALUE) target.coerceIn(0, maxScroll) else target
         if (animate) {
             scrollState.animateScrollTo(finalTarget)
         } else {
@@ -102,10 +115,15 @@ class HorizontalRailScrollController(
         }
     }
 
-    /** 按站序 [order] 定位居中。 */
-    suspend fun centerOnOrder(stops: List<BusStop>, order: Int, animate: Boolean = true) {
+    /** 按站序 [order]（可选叠加站间进度 [segmentProgress]）定位居中。 */
+    suspend fun centerOnOrder(
+        stops: List<BusStop>,
+        order: Int,
+        segmentProgress: Float? = null,
+        animate: Boolean = true
+    ) {
         if (stops.isEmpty()) return
-        centerOnIndex(routeRailItemIndex(stops, order), animate)
+        centerOnIndex(routeRailItemIndex(stops, order), segmentProgress, animate)
     }
 }
 

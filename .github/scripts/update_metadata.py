@@ -11,7 +11,7 @@ def main():
     if tag.startswith("refs/tags/"):
         tag = tag.replace("refs/tags/", "")
 
-    repo = os.environ.get("GITHUB_REPOSITORY", "5151561/Trackr")
+    repo = os.environ.get("GITHUB_REPOSITORY", "homcargo/NextStop")
     release_body = os.environ.get("RELEASE_BODY", "").strip()
 
     # 版本名称：如果 tag 为形如 v0.0.3，则去掉前导 v
