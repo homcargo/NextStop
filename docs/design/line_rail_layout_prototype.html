@@ -1,0 +1,2133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>候车点 · 线路详情横/竖向站牌交互原型</title>
+<style>
+  :root {
+    --bg: #F3F6F5;
+    --surface: #FFFFFF;
+    --surface-var: #E7EEEB;
+    --surface-soft: #F6F9F8;
+    --outline: #C8D5D0;
+    --outline-var: #DCE6E2;
+    --ink: #12171A;
+    --ink-2: #4A555C;
+    --ink-3: #78848C;
+
+    --signal: #006B54;
+    --signal-tint: #DFF2EC;
+    --signal-ink: #004637;
+
+    --rail: #1C4D8C;
+    --rail-tint: #E1ECFA;
+    --rail-ink: #0F3161;
+
+    --alert: #D84315;
+    --alert-tint: #FDEAE3;
+
+    --amber: #905500;
+    --amber-tint: #FDF2DA;
+
+    --ev-bg: #E5F6EB;
+    --ev-border: #6BC28F;
+    --ev-ink: #0E5831;
+
+    --std-bg: #EEF1F4;
+    --std-border: #C4CDD4;
+
+    --track-passed: #BCC6CC;
+    --accent: var(--signal);
+    --accent-tint: var(--signal-tint);
+    --accent-ink: var(--signal-ink);
+
+    --radius-card: 18px;
+    --radius-pill: 12px;
+    --font-sans: "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  }
+
+  [data-theme="dark"] {
+    --bg: #0E1315;
+    --surface: #171E21;
+    --surface-var: #212B30;
+    --surface-soft: #1B2327;
+    --outline: #324047;
+    --outline-var: #263238;
+    --ink: #EAF0F2;
+    --ink-2: #A6B4BC;
+    --ink-3: #6D7D87;
+
+    --signal: #2BD4A3;
+    --signal-tint: #0E3129;
+    --signal-ink: #A7F3DC;
+
+    --rail: #68A8FF;
+    --rail-tint: #132A4A;
+    --rail-ink: #C5DFFF;
+
+    --ev-bg: #113022;
+    --ev-border: #2B7A54;
+    --ev-ink: #8CE8B7;
+
+    --std-bg: #1E272D;
+    --std-border: #33414A;
+    --track-passed: #415058;
+  }
+
+  [data-stage="onboard"] {
+    --accent: var(--rail);
+    --accent-tint: var(--rail-tint);
+    --accent-ink: var(--rail-ink);
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: #E2E9E6;
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px 36px;
+    gap: 18px;
+  }
+
+  /* 外部测试控制栏（仅原型预览用，非 App 界面） */
+  .stage-bar {
+    width: 100%;
+    max-width: 960px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(10px);
+    border: 1px solid #CFD9D5;
+    border-radius: 16px;
+    padding: 12px 16px;
+  }
+  .stage-title {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .stage-title h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: #12171A;
+  }
+  .stage-title p {
+    margin: 0;
+    font-size: 12px;
+    color: #4A555C;
+  }
+  .stage-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .demo-btn {
+    border: 1px solid #C8D5D0;
+    background: #FFFFFF;
+    color: #12171A;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 11px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .demo-btn:hover { background: #F3F6F5; }
+  .demo-btn.active {
+    background: #006B54;
+    border-color: #006B54;
+    color: #FFFFFF;
+  }
+
+  /* 主布局：真机预览 + 设计要点说明 */
+  .workspace {
+    width: 100%;
+    max-width: 960px;
+    display: grid;
+    grid-template-columns: 396px 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  @media (max-width: 860px) {
+    .workspace {
+      grid-template-columns: 1fr;
+      justify-items: center;
+    }
+  }
+
+  /* 手机外框 */
+  .phone-shell {
+    width: 396px;
+    max-width: 100%;
+    height: 824px;
+    background: var(--bg);
+    border-radius: 40px;
+    border: 8px solid #1C2327;
+    box-shadow: 0 24px 60px rgba(15, 32, 27, 0.22), 0 4px 12px rgba(15, 32, 27, 0.1);
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 状态栏 */
+  .status-bar {
+    height: 36px;
+    padding: 10px 22px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    background: var(--bg);
+    flex-shrink: 0;
+  }
+  .status-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .battery-pill {
+    padding: 1px 5px;
+    border-radius: 5px;
+    border: 1.5px solid var(--ink);
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+
+  /* 顶部导航栏 */
+  .top-bar {
+    padding: 8px 12px 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--bg);
+    flex-shrink: 0;
+  }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .icon-btn:hover { background: var(--surface-var); }
+  .top-title-wrap {
+    flex: 1;
+    min-width: 0;
+  }
+  .top-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .top-sub {
+    font-size: 12px;
+    color: var(--ink-2);
+    margin-top: 1px;
+  }
+
+  /* 主滚动内容区 */
+  .scroll-body {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 2px 0 18px;
+    scroll-behavior: smooth;
+  }
+  .scroll-body::-webkit-scrollbar { width: 4px; }
+  .scroll-body::-webkit-scrollbar-thumb { background: var(--outline); border-radius: 4px; }
+
+  /* 卡片通用 */
+  .card {
+    background: var(--surface);
+    border-radius: var(--radius-card);
+    margin: 0 14px 10px;
+    padding: 14px 15px;
+    border: 1px solid transparent;
+  }
+
+  /* 1. 运营概览卡 */
+  .overview-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .route-ends {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    flex: 1;
+  }
+  .route-ends span:not(.to-word) {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .route-ends .to-word {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-3);
+    flex-shrink: 0;
+  }
+  /* 运营概览卡右上角三枚纯图标控制簇：[找车/回本站] [切竖向/横向] [换向] */
+  .overview-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .action-icon-btn {
+    border: none;
+    background: var(--surface-var);
+    color: var(--ink);
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.15s, color 0.15s, transform 0.15s;
+  }
+  .action-icon-btn:hover { background: var(--accent-tint); color: var(--accent); }
+  .action-icon-btn:active { transform: scale(0.93); }
+  .action-icon-btn.active {
+    background: var(--accent-tint);
+    color: var(--accent);
+  }
+  .action-icon-btn svg {
+    width: 17px;
+    height: 17px;
+    transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .action-icon-btn.flipped svg {
+    transform: rotate(180deg);
+  }
+  .overview-divider {
+    height: 1px;
+    background: var(--outline-var);
+    margin: 11px 0 10px;
+  }
+  .overview-meta {
+    display: grid;
+    grid-template-columns: 1.2fr 0.7fr 1fr;
+    gap: 8px;
+  }
+  .meta-col { display: flex; flex-direction: column; gap: 3px; }
+  .meta-col.right { align-items: flex-end; }
+  .meta-k { font-size: 11px; color: var(--ink-3); }
+  .meta-v { font-size: 13px; font-weight: 700; color: var(--ink); }
+  .meta-v.accent { color: var(--signal); cursor: pointer; }
+
+  /* 2. 通勤焦点卡 */
+  .focus-card {
+    transition: background 0.2s, border-color 0.2s;
+  }
+  [data-stage="onboard"] .focus-card {
+    background: var(--rail-tint);
+    border-color: rgba(28, 77, 140, 0.35);
+  }
+  .focus-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .stop-pill {
+    border: none;
+    background: var(--signal-tint);
+    color: var(--signal-ink);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 6px 10px 6px 12px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    max-width: 78%;
+  }
+  [data-stage="onboard"] .stop-pill {
+    background: rgba(28, 77, 140, 0.14);
+    color: var(--rail-ink);
+  }
+  .stop-pill span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .stop-order-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-2);
+    flex-shrink: 0;
+  }
+  [data-stage="onboard"] .stop-order-label { color: var(--rail-ink); opacity: 0.8; }
+
+  .focus-main {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-top: 12px;
+    gap: 10px;
+  }
+  .eta-block {
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+  }
+  .eta-num {
+    font-size: 38px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: var(--accent);
+  }
+  .eta-unit {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .eta-text-sm {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--accent);
+  }
+  .metric-right {
+    text-align: right;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .metric-1 {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  [data-stage="onboard"] .metric-1 { color: var(--rail-ink); }
+  .metric-2 {
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  [data-stage="onboard"] .metric-2 { color: var(--rail-ink); opacity: 0.78; }
+
+  .focus-plate-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 9px;
+  }
+  .plate-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 700;
+    border: 1px solid var(--std-border);
+    background: var(--std-bg);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .plate-badge.ev {
+    background: var(--ev-bg);
+    border-color: var(--ev-border);
+    color: var(--ev-ink);
+  }
+  .following-hint {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .alert-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .alert-label {
+    font-size: 12px;
+    color: var(--ink-2);
+    margin-right: 2px;
+    flex-shrink: 0;
+  }
+  .alert-chip {
+    border: none;
+    background: var(--surface-var);
+    color: var(--ink-2);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: 9px;
+    cursor: pointer;
+  }
+  .alert-chip.selected {
+    background: var(--accent);
+    color: #FFFFFF;
+  }
+
+  /* 3. 三栏分段切换条 */
+  .subtab-bar {
+    margin: 4px 14px 8px;
+    padding: 4px;
+    background: var(--surface-var);
+    border-radius: 12px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+  .subtab-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-2);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 4px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+  }
+  .subtab-btn.active {
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 700;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+
+  /* =========================================================
+   * 4. 沿途站点区域（控制图标已并入顶部概览卡，轨道区零多余横条）
+   * ========================================================= */
+
+  /* =========================================================
+   * 5A. 竖向站牌走向条 (Vertical Rail)
+   * ========================================================= */
+  .v-rail-wrap {
+    padding: 4px 16px 14px;
+  }
+  .v-stop-item {
+    display: flex;
+    flex-direction: column;
+  }
+  .v-row {
+    display: flex;
+    align-items: stretch;
+    min-height: 54px;
+    cursor: pointer;
+    border-radius: 12px;
+    transition: background 0.12s;
+  }
+  .v-row:hover { background: rgba(0, 107, 84, 0.04); }
+  .v-row.selected {
+    background: var(--accent-tint);
+  }
+  .v-order {
+    width: 34px;
+    padding-top: 13px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-3);
+    text-align: right;
+    padding-right: 8px;
+    flex-shrink: 0;
+  }
+  .v-row.selected .v-order { color: var(--accent); font-weight: 800; }
+
+  .v-axis {
+    width: 24px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .v-line-top, .v-line-bottom {
+    width: 3px;
+    flex: 1;
+    background: var(--accent);
+  }
+  .v-line-top.passed, .v-line-bottom.passed { background: var(--track-passed); }
+  .v-line-top.none, .v-line-bottom.none { background: transparent; }
+
+  .v-node {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 2.5px solid var(--accent);
+    z-index: 2;
+    flex-shrink: 0;
+    margin: -1px 0;
+  }
+  .v-node.passed {
+    border-color: var(--track-passed);
+    background: var(--track-passed);
+    width: 7px;
+    height: 7px;
+  }
+  .v-node.selected {
+    width: 14px;
+    height: 14px;
+    background: var(--accent);
+    border: 3px solid var(--surface);
+    box-shadow: 0 0 0 2.5px var(--accent);
+  }
+
+  .v-info {
+    flex: 1;
+    padding: 9px 10px 9px 10px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+  }
+  .v-name-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .v-name {
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .v-row.passed .v-name { color: var(--ink-3); font-weight: 500; }
+  .v-row.selected .v-name { color: var(--accent-ink); font-weight: 800; }
+  .role-chip {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #FFFFFF;
+  }
+  .v-sub {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .v-arrived-bus {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    align-self: center;
+    margin-right: 8px;
+    padding: 3px 8px;
+    border-radius: 8px;
+    background: var(--signal-tint);
+    border: 1px solid var(--signal);
+    color: var(--signal-ink);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* 竖向两站之间在途车辆条 */
+  .v-transit-row {
+    display: flex;
+    align-items: stretch;
+    min-height: 40px;
+  }
+  .v-transit-card {
+    flex: 1;
+    margin: 3px 4px 5px 10px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--outline-var);
+    border-left: 3px solid var(--accent);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .v-transit-card.locked {
+    background: var(--rail-tint);
+    border-color: rgba(28, 77, 140, 0.35);
+    border-left-color: var(--rail);
+  }
+  .v-transit-meta {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .v-transit-speed {
+    margin-left: auto;
+    font-size: 11.5px;
+    color: var(--ink-2);
+  }
+
+  /* =========================================================
+   * 5B. 横向站牌走向条 (Horizontal Enamel Route Strip)
+   * ========================================================= */
+  .h-rail-card {
+    background: var(--surface);
+    border-radius: var(--radius-card);
+    margin: 0 14px 10px;
+    border: 1px solid var(--outline-var);
+    overflow: hidden;
+  }
+
+  /* 顶部快捷栏：首站/车位/当前站 + 滑动提示 */
+  .h-rail-header {
+    padding: 10px 14px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .h-dir-hint {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .h-quick-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .h-mini-btn {
+    border: 1px solid var(--outline-var);
+    background: var(--surface-soft);
+    color: var(--ink-2);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 7px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .h-mini-btn:hover { background: var(--surface-var); }
+  .h-mini-btn.accent {
+    background: var(--accent-tint);
+    border-color: transparent;
+    color: var(--accent);
+  }
+
+  /* 横向可滚动视口（带左右渐隐边缘提示） */
+  .h-scroller-outer {
+    position: relative;
+  }
+  .h-scroller-outer::before,
+  .h-scroller-outer::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 18px;
+    pointer-events: none;
+    z-index: 6;
+  }
+  .h-scroller-outer::before {
+    left: 0;
+    background: linear-gradient(to right, var(--surface), transparent);
+  }
+  .h-scroller-outer::after {
+    right: 0;
+    background: linear-gradient(to left, var(--surface), transparent);
+  }
+
+  .h-scroller {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 12px 20px 14px;
+    cursor: grab;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+  }
+  .h-scroller:active { cursor: grabbing; }
+  .h-scroller::-webkit-scrollbar { height: 5px; }
+  .h-scroller::-webkit-scrollbar-track { background: transparent; }
+  .h-scroller::-webkit-scrollbar-thumb { background: var(--outline); border-radius: 4px; }
+
+  .h-canvas {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+  }
+
+  /* 上方：在途车辆悬浮通道（精确定位到 segmentProgress） */
+  .h-bus-lane {
+    position: relative;
+    height: 52px;
+    margin-bottom: 2px;
+  }
+  .h-bus-marker {
+    position: absolute;
+    bottom: 4px;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    cursor: pointer;
+    z-index: 4;
+    transition: left 0.4s cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s;
+  }
+  .h-bus-marker:hover { transform: translateX(-50%) translateY(-2px); }
+  .h-bus-bubble {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 7px;
+    border-radius: 8px;
+    background: var(--signal);
+    color: #FFFFFF;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 0 3px 10px rgba(0, 107, 84, 0.28);
+  }
+  .h-bus-marker.locked .h-bus-bubble {
+    background: var(--rail);
+    box-shadow: 0 3px 10px rgba(28, 77, 140, 0.32);
+  }
+  .h-bus-marker.arrived .h-bus-bubble {
+    background: var(--alert);
+    box-shadow: 0 3px 10px rgba(216, 67, 21, 0.3);
+  }
+  .h-bus-sub {
+    font-size: 9.5px;
+    font-weight: 600;
+    opacity: 0.88;
+  }
+  .h-bus-pointer {
+    width: 0;
+    height: 0;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 6px solid var(--signal);
+    margin-top: -1px;
+  }
+  .h-bus-marker.locked .h-bus-pointer { border-top-color: var(--rail); }
+  .h-bus-marker.arrived .h-bus-pointer { border-top-color: var(--alert); }
+
+  /* 中间：横向轨道 + 站点列 */
+  .h-stops-row {
+    display: flex;
+    align-items: flex-start;
+    position: relative;
+  }
+  .h-stop-col {
+    width: 54px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    cursor: pointer;
+    position: relative;
+  }
+
+  /* 站序 + 轨道段 */
+  .h-track-band {
+    width: 100%;
+    height: 24px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .h-seg-left, .h-seg-right {
+    position: absolute;
+    top: 50%;
+    height: 3.5px;
+    transform: translateY(-50%);
+    background: var(--accent);
+    z-index: 1;
+  }
+  .h-seg-left { left: 0; right: 50%; }
+  .h-seg-right { left: 50%; right: 0; }
+  .h-seg-left.passed, .h-seg-right.passed { background: var(--track-passed); }
+  .h-seg-left.none, .h-seg-right.none { background: transparent; }
+
+  /* 方向微箭头 */
+  .h-arrow {
+    position: absolute;
+    right: -3px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 9px;
+    font-weight: 900;
+    color: var(--accent);
+    z-index: 2;
+    line-height: 1;
+    pointer-events: none;
+  }
+  .h-arrow.passed { color: var(--track-passed); }
+
+  .h-node {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 2.5px solid var(--accent);
+    z-index: 3;
+    transition: transform 0.15s;
+  }
+  .h-stop-col:hover .h-node { transform: scale(1.2); }
+  .h-node.passed {
+    width: 8px;
+    height: 8px;
+    background: var(--track-passed);
+    border-color: var(--track-passed);
+  }
+  .h-node.selected {
+    width: 15px;
+    height: 15px;
+    background: var(--accent);
+    border: 3px solid var(--surface);
+    box-shadow: 0 0 0 3px var(--accent-tint), 0 0 0 4.5px var(--accent);
+  }
+
+  .h-order {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-3);
+    margin-top: 5px;
+    line-height: 1;
+  }
+  .h-stop-col.selected .h-order { color: var(--accent); }
+
+  /* 经典实体公交站牌式竖排中文站名 */
+  .h-name-pill {
+    margin-top: 5px;
+    padding: 6px 5px 7px;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    transition: background 0.15s;
+    min-height: 124px;
+  }
+  .h-stop-col:hover .h-name-pill { background: var(--surface-soft); }
+  .h-stop-col.selected .h-name-pill {
+    background: var(--accent-tint);
+  }
+  .h-name-vertical {
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: 0.04em;
+    color: var(--ink);
+    max-height: 138px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .h-stop-col.passed .h-name-vertical {
+    color: var(--ink-3);
+    font-weight: 500;
+  }
+  .h-stop-col.selected .h-name-vertical {
+    color: var(--accent-ink);
+    font-weight: 800;
+  }
+  .h-tag {
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: var(--accent);
+    color: #FFFFFF;
+    line-height: 1.3;
+  }
+  .h-tag.endcap {
+    background: var(--surface-var);
+    color: var(--ink-2);
+  }
+
+  /* 横向模式底部：选中站详情摘要条 + 全线进度微缩条 */
+  .h-selected-footer {
+    border-top: 1px solid var(--outline-var);
+    padding: 10px 14px 12px;
+    background: var(--surface-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .h-footer-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .h-footer-stop {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .h-footer-dist {
+    font-size: 11.5px;
+    color: var(--ink-2);
+    flex-shrink: 0;
+  }
+
+  /* 全线 47 站微缩定位条（点击任意位置快速跳段） */
+  .h-minimap {
+    position: relative;
+    height: 14px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+  }
+  .h-minimap-track {
+    width: 100%;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--outline-var);
+    position: relative;
+  }
+  .h-minimap-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: 4px;
+    background: var(--track-passed);
+  }
+  .h-minimap-viewport {
+    position: absolute;
+    top: -3px;
+    height: 10px;
+    border-radius: 5px;
+    border: 1.5px solid var(--accent);
+    background: rgba(0, 107, 84, 0.14);
+    pointer-events: none;
+    transition: left 0.1s, width 0.1s;
+  }
+  [data-stage="onboard"] .h-minimap-viewport {
+    background: rgba(28, 77, 140, 0.16);
+  }
+  .h-minimap-stop-dot {
+    position: absolute;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 1.5px solid var(--surface);
+    transform: translate(-50%, -50%);
+    z-index: 2;
+  }
+  .h-minimap-bus-dot {
+    position: absolute;
+    top: 50%;
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+    background: var(--alert);
+    transform: translate(-50%, -50%) rotate(45deg);
+    z-index: 3;
+  }
+
+  /* 其他 Tab 占位（车辆 / 地图） */
+  .other-tab-card {
+    background: var(--surface);
+    border-radius: var(--radius-card);
+    margin: 0 14px 10px;
+    padding: 14px;
+    border: 1px solid var(--outline-var);
+  }
+  .bus-list-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 4px;
+    border-bottom: 1px solid var(--outline-var);
+    cursor: pointer;
+  }
+  .bus-list-row:last-child { border-bottom: none; }
+
+  /* 底部通勤动作栏 */
+  .bottom-bar {
+    padding: 10px 14px 16px;
+    background: var(--surface);
+    border-top: 1px solid var(--outline-var);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .cta-primary {
+    flex: 1;
+    min-width: 0;
+    height: 46px;
+    padding: 0 12px;
+    border-radius: 13px;
+    border: none;
+    background: var(--accent);
+    color: #FFFFFF;
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cta-tonal {
+    height: 46px;
+    padding: 0 16px;
+    border-radius: 13px;
+    border: none;
+    background: var(--rail-tint);
+    color: var(--rail-ink);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .cta-outline {
+    height: 46px;
+    padding: 0 14px;
+    border-radius: 13px;
+    border: 1px solid var(--outline);
+    background: transparent;
+    color: var(--alert);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .cta-qr {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    border: none;
+    background: var(--surface-var);
+    color: var(--ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* 底部车辆遥测弹层 */
+  .sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(12, 19, 22, 0.42);
+    display: none;
+    align-items: flex-end;
+    z-index: 30;
+  }
+  .sheet-backdrop.open { display: flex; }
+  .sheet-panel {
+    width: 100%;
+    background: var(--surface);
+    border-radius: 22px 22px 0 0;
+    padding: 12px 18px 22px;
+    animation: slideUp 0.2s ease-out;
+  }
+  @keyframes slideUp {
+    from { transform: translateY(36px); opacity: 0.4; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  .sheet-handle {
+    width: 36px;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--outline);
+    margin: 0 auto 14px;
+  }
+  .sheet-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin: 14px 0 16px;
+  }
+  .sheet-metric {
+    background: var(--surface-soft);
+    border: 1px solid var(--outline-var);
+    border-radius: 12px;
+    padding: 10px;
+  }
+  .sheet-metric .k { font-size: 11px; color: var(--ink-3); }
+  .sheet-metric .v { font-size: 15px; font-weight: 800; color: var(--ink); margin-top: 3px; }
+
+  /* Toast */
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: 80px;
+    transform: translateX(-50%) translateY(10px);
+    background: #1E2529;
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 8px 14px;
+    border-radius: 10px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 40;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* 右侧设计说明面板 */
+  .spec-panel {
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #CFD9D5;
+    border-radius: 20px;
+    padding: 20px 22px;
+    color: #12171A;
+  }
+  .spec-panel h2 {
+    margin: 0 0 8px;
+    font-size: 17px;
+    font-weight: 800;
+  }
+  .spec-panel .lead {
+    margin: 0 0 16px;
+    font-size: 13px;
+    line-height: 1.65;
+    color: #4A555C;
+  }
+  .spec-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .spec-item {
+    background: #F6F9F8;
+    border: 1px solid #DCE6E2;
+    border-radius: 14px;
+    padding: 12px 14px;
+  }
+  .spec-item strong {
+    display: block;
+    font-size: 13.5px;
+    color: #006B54;
+    margin-bottom: 4px;
+  }
+  .spec-item p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: #364147;
+  }
+  .try-box {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: #DFF2EC;
+    color: #004637;
+    font-size: 12.5px;
+    line-height: 1.65;
+  }
+</style>
+</head>
+<body>
+
+  <!-- 原型外部验收工具栏 -->
+  <div class="stage-bar">
+    <div class="stage-title">
+      <h1>候车点 · 线路详情「横向 / 竖向」站牌排列交互原型</h1>
+      <p>基于实机截图（16路 · 公交e出行 · 共 47 站 · 第 37 站 羊楼司天桥）还原，可直接点按与横滑验收</p>
+    </div>
+    <div class="stage-controls">
+      <button class="demo-btn active" id="demoBus1" onclick="setBusScenario(1)">1 辆在途（还原截图）</button>
+      <button class="demo-btn" id="demoBus3" onclick="setBusScenario(3)">3 辆在途（多车错位测试）</button>
+      <button class="demo-btn" id="demoTheme" onclick="toggleTheme()">切换深色模式</button>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <!-- 手机真机预览 -->
+    <div class="phone-shell" id="phone" data-theme="light" data-stage="waiting">
+      <!-- 状态栏 -->
+      <div class="status-bar">
+        <span>16:23</span>
+        <div class="status-right">
+          <span>5G</span>
+          <span class="battery-pill">65</span>
+        </div>
+      </div>
+
+      <!-- TopAppBar -->
+      <div class="top-bar">
+        <button class="icon-btn" title="返回" onclick="showToast('返回上一页')">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+        </button>
+        <div class="top-title-wrap">
+          <div class="top-title">16路 · 公交e出行</div>
+          <div class="top-sub" id="topSubtitle">正常运营中 · 共 47 站 · 在途 1 辆</div>
+        </div>
+        <button class="icon-btn" title="定时提醒" onclick="showToast('打开定时提醒设置')">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        </button>
+        <button class="icon-btn" id="favBtn" title="收藏" onclick="toggleFav()">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        </button>
+      </div>
+
+      <!-- 可滚动主体 -->
+      <div class="scroll-body" id="scrollBody">
+        <!-- 1. 运营概览卡 -->
+        <div class="card">
+          <div class="overview-top">
+            <div class="route-ends">
+              <span id="startStopText">临湘</span>
+              <span class="to-word">至</span>
+              <span id="endStopText">羊楼司</span>
+            </div>
+            <div class="overview-actions">
+              <button class="action-icon-btn" id="locateToggleBtn" onclick="toggleLocateFocus()" aria-label="找车" title="找车 / 回本站">
+                <span id="locateToggleIcon" style="display:inline-flex;"></span>
+              </button>
+              <button class="action-icon-btn" id="orientToggleBtn" onclick="toggleOrientation()" aria-label="切换竖向站牌" title="切换竖向 / 横向站牌">
+                <span id="orientToggleIcon" style="display:inline-flex;"></span>
+              </button>
+              <button class="action-icon-btn" id="swapDirBtn" onclick="switchDirection()" aria-label="换向" title="换向">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="overview-divider"></div>
+          <div class="overview-meta">
+            <div class="meta-col">
+              <span class="meta-k">首末班</span>
+              <span class="meta-v">06:00 - 18:30</span>
+            </div>
+            <div class="meta-col">
+              <span class="meta-k">票价</span>
+              <span class="meta-v">3元</span>
+            </div>
+            <div class="meta-col right">
+              <span class="meta-k">始发时刻表</span>
+              <span class="meta-v accent" onclick="showToast('查看今日发车时刻表')">下班 16:40 ›</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 通勤焦点卡 -->
+        <div class="card focus-card" id="focusCard">
+          <div class="focus-top">
+            <button class="stop-pill" onclick="jumpToSelectedStop()">
+              <span id="focusStopLabel">候车站：羊楼司天桥</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <span class="stop-order-label" id="focusOrderLabel">第 37 站</span>
+          </div>
+
+          <div class="focus-main">
+            <div class="eta-block" id="etaBlock">
+              <span class="eta-num">9</span>
+              <span class="eta-unit">分钟</span>
+            </div>
+            <div class="metric-right">
+              <div class="metric-1" id="metricLine1">还有 7 站 · 3.4公里</div>
+              <div class="metric-2" id="metricLine2">在途行驶 · 26 km/h · 16:32 到</div>
+            </div>
+          </div>
+
+          <div class="focus-plate-row" id="focusPlateRow"></div>
+
+          <div class="alert-row">
+            <span class="alert-label" id="alertRowTitle">候车提醒</span>
+            <button class="alert-chip" data-rule="1m" onclick="selectRule('1m')">1 分钟</button>
+            <button class="alert-chip selected" data-rule="2m" onclick="selectRule('2m')">2 分钟</button>
+            <button class="alert-chip" data-rule="1s" onclick="selectRule('1s')">1 站</button>
+            <button class="alert-chip" data-rule="2s" onclick="selectRule('2s')">2 站</button>
+          </div>
+        </div>
+
+        <!-- 3. 三栏分段切换条 -->
+        <div class="subtab-bar">
+          <button class="subtab-btn active" data-tab="rail" onclick="switchTab('rail')">沿途站点</button>
+          <button class="subtab-btn" data-tab="buses" id="busesTabBtn" onclick="switchTab('buses')">车辆 (1)</button>
+          <button class="subtab-btn" data-tab="map" onclick="switchTab('map')">线路地图</button>
+        </div>
+
+        <!-- 4. 沿途站点内容区（零中间冗余栏，直接展示横/竖向站牌） -->
+        <div id="tabRailPane">
+          <!-- 5B. 横向站牌视图 -->
+          <div class="h-rail-card" id="horizontalRailView">
+            <div class="h-scroller-outer">
+              <div class="h-scroller" id="hScroller">
+                <div class="h-canvas" id="hCanvas">
+                  <div class="h-bus-lane" id="hBusLane"></div>
+                  <div class="h-stops-row" id="hStopsRow"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 底部选中站横排全称 + 47站全线微缩定位条 -->
+            <div class="h-selected-footer">
+              <div class="h-footer-top">
+                <span class="h-footer-stop" id="hFooterStop">第 37 站 · 羊楼司天桥</span>
+                <span class="h-footer-dist" id="hFooterDist">至下一站 485米</span>
+              </div>
+              <div class="h-minimap" id="hMinimap" title="点击进度条快速跳转站点">
+                <div class="h-minimap-track" id="hMinimapTrack">
+                  <div class="h-minimap-fill" id="hMinimapFill"></div>
+                  <div class="h-minimap-viewport" id="hMinimapViewport"></div>
+                  <div class="h-minimap-stop-dot" id="hMinimapStopDot"></div>
+                  <div id="hMinimapBusDots"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5A. 竖向站牌视图 -->
+          <div class="v-rail-wrap" id="verticalRailView" style="display:none;"></div>
+        </div>
+
+        <!-- 车辆 Tab -->
+        <div id="tabBusesPane" style="display:none;">
+          <div class="other-tab-card" id="busListContainer"></div>
+        </div>
+
+        <!-- 线路地图 Tab -->
+        <div id="tabMapPane" style="display:none;">
+          <div class="other-tab-card" style="text-align:center; padding:36px 16px; color:var(--ink-2);">
+            <div style="font-size:14px; font-weight:700; color:var(--ink); margin-bottom:6px;">方案 B 轻量化线路地图</div>
+            <div style="font-size:12px;">（沿用现有 GCJ-02 栅格底图 + Compose Canvas 矢量轨迹，本次原型重点演示「沿途站点」横向 / 竖向切换）</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部通勤动作栏 -->
+      <div class="bottom-bar" id="bottomBar"></div>
+
+      <!-- 车辆遥测弹层 -->
+      <div class="sheet-backdrop" id="telemetrySheet" onclick="closeTelemetry(event)">
+        <div class="sheet-panel" onclick="event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <div>
+              <div style="font-size:16px; font-weight:800;" id="sheetBusTitle">车辆 6508</div>
+              <div style="font-size:12px; color:var(--ink-2); margin-top:2px;" id="sheetBusSub">正在驶向第 31 站 · 羊楼司南通</div>
+            </div>
+            <span class="plate-badge" id="sheetBusPlate">6508</span>
+          </div>
+          <div class="sheet-grid">
+            <div class="sheet-metric"><div class="k">距目标站</div><div class="v" id="sheetStops">7 站</div></div>
+            <div class="sheet-metric"><div class="k">实时车速</div><div class="v" id="sheetSpeed">26 km/h</div></div>
+            <div class="sheet-metric"><div class="k">站间进度</div><div class="v" id="sheetProg">62%</div></div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="cta-primary" style="flex:1;" onclick="boardFromSheet()">锁定这辆车 · 设下车提醒</button>
+            <button class="cta-tonal" onclick="closeTelemetry()">关闭</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+
+    <!-- 右侧交互与落地说明 -->
+    <div class="spec-panel">
+      <h2>横向 / 竖向站牌切换 · 交互与布局说明</h2>
+      <p class="lead">
+        把 <b>车辆定位</b>、<b>横/竖向站牌切换</b> 与 <b>换向</b> 全部收拢为三枚纯图标按钮，并排放在顶部运营概览卡右上角；下方「沿途站点」零多余工具栏，首屏即可完整看到横向站牌与全线微缩条。
+      </p>
+      <ul class="spec-list">
+        <li class="spec-item">
+          <strong>1. 顶部三枚纯图标控制簇（紧贴换向左侧）</strong>
+          <p>概览卡右侧依次排布三枚等宽 <code>34dp</code> 图标钮：<b>定位准星</b>（找车 ↔ 回本站，定位车辆态自动高亮）、<b>排列切换</b>（横向时显示竖向图标，竖向时显示横向图标）、<b>双向箭头</b>（换向，带 180° 翻转动画）。全程无多余文字干扰。</p>
+        </li>
+        <li class="spec-item">
+          <strong>2. 首屏直达横向站牌（释放垂直空间）</strong>
+          <p>取消中间独立定位工具条后，切到「沿途站点」下方直接呈现实体站牌式横向走向条（每站宽 <code>54dp</code>、竖排中文站名、轨道上方车流悬浮通道），首屏免滚动即可一眼扫完周边 7 站与底栏进度。</p>
+        </li>
+        <li class="spec-item">
+          <strong>3. 长线（47 站）一键跳车 / 回站</strong>
+          <p>点顶部 <b>定位图标</b> 一键跳到最近在途车辆，再点即回当前候车/下车站（横竖排均通用）；也可以随时点焦点卡里的 <code>候车站：羊楼司天桥 ▾</code> 或横向底部 47 站微缩进度条跨段定位。</p>
+        </li>
+        <li class="spec-item">
+          <strong>4. 完整联动候车 / 乘车双语义色</strong>
+          <p>点击底部「我已上车」进入乘车态后，顶部高亮图标、横向/竖向轨道、选中站胶囊与微缩视口同步切换为搪瓷钴蓝，并高亮锁定车辆与下车站。</p>
+        </li>
+      </ul>
+      <div class="try-box">
+        <b>建议测试路径：</b><br/>
+        ① 依次点击概览卡右上角三枚图标：<b>定位（找车↔回本站）</b>、<b>切竖向/切横向</b>、<b>换向</b>；<br/>
+        ② 在横向站牌左右滑动或点按底部 <b>微缩进度条</b> 跨段浏览 47 站；<br/>
+        ③ 点击上方 <b>「3 辆在途」</b> 测试多车错位，再点底部 <b>「我已上车」</b> 验收乘车蓝态。
+      </div>
+    </div>
+  </div>
+
+<script>
+  // 真实临湘 16路（临湘 → 羊楼司）47 站样本，首尾与用户截图完全一致
+  const FORWARD_STOP_NAMES = [
+    "临湘", "农业局", "交警大队", "中医院", "华银华美达",
+    "河东市场", "长安广场", "五里牌", "城南车站", "建材市场",
+    "工业园路口", "高新区管委会", "三角坪", "白云镇政府", "白云中学",
+    "大岭村", "清泉村", "长塘路口", "忠防镇", "忠防小学",
+    "渔潭村", "响山村", "桃林路口", "桃林中学", "沙坪村",
+    "毛家湾", "横铺村", "源潭镇", "源潭车站", "龙源路口",
+    "龙源与文白分叉路", "文白", "羊楼司水泥厂", "羊楼司南通", "羊楼司政府",
+    "羊楼司中学", "羊楼司天桥", "羊楼司商贸城", "茶马古道口", "老街牌坊",
+    "砖茶博物馆", "龙窖山路口", "雷公井", "梅池村", "尖山村",
+    "羊楼司车站", "羊楼司"
+  ];
+
+  const SEGMENT_DISTANCES = [
+    676, 651, 834, 414, 181, 520, 460, 690, 740, 810,
+    920, 610, 540, 480, 630, 870, 790, 950, 620, 440,
+    710, 830, 680, 510, 760, 640, 590, 430, 680, 520,
+    490, 560, 610, 470, 510, 485, 390, 450, 530, 620,
+    710, 640, 580, 490, 420, 360, 0
+  ];
+
+  const STOP_PITCH = 54;
+
+  const state = {
+    orientation: 'horizontal', // 默认打开横向方便用户立刻测试，随时可一键切回竖向
+    locateMode: 'stop',        // 'stop' = 当前在看本站（按钮显示「找车」），'bus' = 当前在看车（按钮显示「回本站」）
+    activeTab: 'rail',
+    direction: 0, // 0=临湘→羊楼司, 1=羊楼司→临湘
+    selectedOrder: 37, // 羊楼司天桥
+    stage: 'idle', // idle | waiting | onboard
+    alertRule: '2m',
+    isFav: false,
+    busScenario: 1,
+    lockedBusId: null,
+    inspectedBusId: null,
+    buses: []
+  };
+
+  const ICON_VERTICAL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="6" cy="18" r="2"/><path d="M11 6h8M11 12h8M11 18h8"/></svg>`;
+  const ICON_HORIZONTAL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 8h18"/><circle cx="6" cy="8" r="2" fill="currentColor"/><circle cx="12" cy="8" r="2" fill="currentColor"/><circle cx="18" cy="8" r="2" fill="currentColor"/><path d="M6 13v6M12 13v6M18 13v6"/></svg>`;
+  const ICON_FIND_BUS = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>`;
+  const ICON_BACK_STOP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`;
+
+  function buildStops() {
+    const names = state.direction === 0 ? FORWARD_STOP_NAMES : [...FORWARD_STOP_NAMES].reverse();
+    return names.map((name, idx) => ({
+      order: idx + 1,
+      name,
+      distToNext: SEGMENT_DISTANCES[idx] || 480
+    }));
+  }
+
+  function buildBuses(scenario) {
+    if (scenario === 1) {
+      return [
+        { id: 'b1', plate: '6508', ev: false, order: 31, progress: 0.62, arrived: false, speed: 26, etaMin: 9, distMeters: 3400 }
+      ];
+    }
+    return [
+      { id: 'b1', plate: '6508', ev: false, order: 31, progress: 0.62, arrived: false, speed: 26, etaMin: 9, distMeters: 3400 },
+      { id: 'b2', plate: '湘F·03728D', shortPlate: '03728D', ev: true, order: 35, progress: 0.78, arrived: false, speed: 32, etaMin: 3, distMeters: 980 },
+      { id: 'b3', plate: '6519', ev: false, order: 37, progress: 1.0, arrived: true, speed: 0, etaMin: 0, distMeters: 0 }
+    ];
+  }
+
+  state.buses = buildBuses(1);
+
+  function getNearestBus(stops) {
+    if (state.stage === 'onboard' && state.lockedBusId) {
+      return state.buses.find(b => b.id === state.lockedBusId) || state.buses[0];
+    }
+    const candidates = state.buses
+      .filter(b => b.order <= state.selectedOrder)
+      .sort((a, b) => (state.selectedOrder - a.order) - (state.selectedOrder - b.order));
+    return candidates[0] || null;
+  }
+
+  function formatDist(m) {
+    if (!m || m <= 0) return '';
+    return m < 1000 ? `${m}米` : `${(m / 1000).toFixed(1)}公里`;
+  }
+
+  function renderAll(scrollCenter = false) {
+    const stops = buildStops();
+    const selStop = stops[state.selectedOrder - 1];
+    const focusBus = getNearestBus(stops);
+    const phone = document.getElementById('phone');
+    phone.dataset.stage = state.stage === 'onboard' ? 'onboard' : 'waiting';
+
+    // Top bar & Overview
+    document.getElementById('topSubtitle').textContent = `正常运营中 · 共 ${stops.length} 站 · 在途 ${state.buses.length} 辆`;
+    document.getElementById('busesTabBtn').textContent = `车辆 (${state.buses.length})`;
+    document.getElementById('startStopText').textContent = stops[0].name;
+    document.getElementById('endStopText').textContent = stops[stops.length - 1].name;
+    document.getElementById('swapDirBtn').classList.toggle('flipped', state.direction === 1);
+
+    // Focus card
+    const rolePrefix = state.stage === 'onboard'
+      ? `已锁 ${focusBus?.plate || '6508'} · 下车站：`
+      : '候车站：';
+    document.getElementById('focusStopLabel').textContent = `${rolePrefix}${selStop.name}`;
+    document.getElementById('focusOrderLabel').textContent = `第 ${selStop.order} 站`;
+    document.getElementById('alertRowTitle').textContent = state.stage === 'onboard' ? '下车提醒' : '候车提醒';
+
+    const etaBlock = document.getElementById('etaBlock');
+    const m1 = document.getElementById('metricLine1');
+    const m2 = document.getElementById('metricLine2');
+    const plateRow = document.getElementById('focusPlateRow');
+
+    if (!focusBus) {
+      etaBlock.innerHTML = `<span class="eta-text-sm">暂无前方来车</span>`;
+      m1.textContent = '等待始发站发车';
+      m2.textContent = '下班预计 16:40 发车';
+      plateRow.innerHTML = '';
+    } else {
+      const stopsLeft = Math.max(0, state.selectedOrder - focusBus.order);
+      const isAtTargetStop = stopsLeft === 0 && focusBus.arrived;
+      const estMins = isAtTargetStop ? 0 : Math.max(1, Math.round(stopsLeft * 1.45));
+      const estMeters = isAtTargetStop
+        ? 0
+        : Math.max(120, Math.round(stopsLeft * 520 - (stopsLeft === 0 ? 0 : focusBus.progress * 180)));
+      if (isAtTargetStop) {
+        etaBlock.innerHTML = `<span class="eta-text-sm">到站了</span>`;
+        m1.textContent = '已到站';
+        m2.textContent = '停靠在站';
+      } else if (stopsLeft === 0) {
+        etaBlock.innerHTML = `<span class="eta-text-sm">即将进站</span>`;
+        const d = formatDist(Math.min(estMeters, 320));
+        m1.textContent = d ? `即将进站 · ${d}` : '即将进站';
+        m2.textContent = `在途行驶 · ${focusBus.speed} km/h`;
+      } else {
+        etaBlock.innerHTML = `<span class="eta-num">${estMins}</span><span class="eta-unit">分钟</span>`;
+        const d = formatDist(estMeters);
+        m1.textContent = d ? `还有 ${stopsLeft} 站 · ${d}` : `还有 ${stopsLeft} 站`;
+        m2.textContent = `${focusBus.arrived ? '停靠前方站' : '在途行驶'} · ${focusBus.speed > 0 ? `${focusBus.speed} km/h · ` : ''}16:${String(23 + estMins).padStart(2, '0')} 到`;
+      }
+
+      const nextBuses = state.buses.filter(b => b.id !== focusBus.id && b.order <= state.selectedOrder);
+      const following = nextBuses.length > 0
+        ? `<span class="following-hint">后车距 ${Math.max(0, state.selectedOrder - nextBuses[0].order)} 站</span>`
+        : '';
+      plateRow.innerHTML = `
+        <span class="plate-badge ${focusBus.ev ? 'ev' : ''}" onclick="openTelemetry('${focusBus.id}')">${focusBus.plate}</span>
+        ${following}
+      `;
+    }
+
+    // 顶部概览卡三枚纯图标状态同步
+    const locateBtn = document.getElementById('locateToggleBtn');
+    const locateIcon = document.getElementById('locateToggleIcon');
+    const hasBus = state.buses.length > 0;
+    locateBtn.disabled = !hasBus;
+    locateBtn.style.opacity = hasBus ? '1' : '0.42';
+    const focusingBus = state.locateMode === 'bus';
+    locateBtn.classList.toggle('active', focusingBus);
+    locateBtn.title = focusingBus ? '回到当前站' : '定位最近车辆';
+    locateBtn.setAttribute('aria-label', focusingBus ? '回到当前站' : '定位最近车辆');
+    locateIcon.innerHTML = focusingBus ? ICON_BACK_STOP : ICON_FIND_BUS;
+
+    const orientBtn = document.getElementById('orientToggleBtn');
+    const orientIcon = document.getElementById('orientToggleIcon');
+    if (state.orientation === 'horizontal') {
+      orientIcon.innerHTML = ICON_VERTICAL;
+      orientBtn.title = '切换为竖向站牌';
+      orientBtn.setAttribute('aria-label', '切换为竖向站牌');
+    } else {
+      orientIcon.innerHTML = ICON_HORIZONTAL;
+      orientBtn.title = '切换为横向站牌';
+      orientBtn.setAttribute('aria-label', '切换为横向站牌');
+    }
+
+    document.getElementById('verticalRailView').style.display = state.orientation === 'vertical' ? 'block' : 'none';
+    document.getElementById('horizontalRailView').style.display = state.orientation === 'horizontal' ? 'block' : 'none';
+
+    renderHorizontalRail(stops);
+    renderVerticalRail(stops);
+    renderBusList(stops);
+    renderBottomBar(selStop);
+
+    if (scrollCenter) {
+      requestAnimationFrame(() => jumpToSelectedStop(false));
+    }
+  }
+
+  function renderHorizontalRail(stops) {
+    const canvas = document.getElementById('hCanvas');
+    const busLane = document.getElementById('hBusLane');
+    const stopsRow = document.getElementById('hStopsRow');
+    const totalW = stops.length * STOP_PITCH;
+    canvas.style.width = `${totalW}px`;
+
+    // Render stops
+    stopsRow.innerHTML = stops.map((stop, i) => {
+      const isSelected = stop.order === state.selectedOrder;
+      const isPassed = stop.order < state.selectedOrder;
+      const isFirst = i === 0;
+      const isLast = i === stops.length - 1;
+      const leftClass = isFirst ? 'none' : (stop.order <= state.selectedOrder ? 'passed' : '');
+      const rightClass = isLast ? 'none' : (stop.order < state.selectedOrder ? 'passed' : '');
+      const roleTag = isSelected
+        ? `<span class="h-tag">${state.stage === 'onboard' ? '下车' : '候车'}</span>`
+        : (isFirst ? `<span class="h-tag endcap">起</span>` : (isLast ? `<span class="h-tag endcap">终</span>` : ''));
+
+      return `
+        <div class="h-stop-col ${isSelected ? 'selected' : ''} ${isPassed ? 'passed' : ''}"
+             data-order="${stop.order}"
+             onclick="selectStop(${stop.order})">
+          <div class="h-track-band">
+            <div class="h-seg-left ${leftClass}"></div>
+            <div class="h-seg-right ${rightClass}"></div>
+            ${!isLast ? `<span class="h-arrow ${rightClass}">›</span>` : ''}
+            <div class="h-node ${isSelected ? 'selected' : (isPassed ? 'passed' : '')}"></div>
+          </div>
+          <div class="h-order">${String(stop.order).padStart(2, '0')}</div>
+          <div class="h-name-pill">
+            <div class="h-name-vertical">${stop.name}</div>
+            ${roleTag}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    // Render buses in upper airspace lane (stagger vertically if two buses are close!)
+    const positioned = state.buses.map(b => {
+      const stopCenter = (b.order - 1) * STOP_PITCH + STOP_PITCH / 2;
+      const x = b.arrived || b.order <= 1
+        ? stopCenter
+        : stopCenter - (1 - b.progress) * STOP_PITCH;
+      return { ...b, x };
+    }).sort((a, b) => a.x - b.x);
+
+    const occupiedX = [];
+    busLane.innerHTML = positioned.map(b => {
+      let tier = 0;
+      for (const prev of occupiedX) {
+        if (Math.abs(prev.x - b.x) < 62 && prev.tier === tier) {
+          tier++;
+        }
+      }
+      occupiedX.push({ x: b.x, tier });
+      const bottomPx = 4 + tier * 24;
+      const isLocked = state.stage === 'onboard' && state.lockedBusId === b.id;
+      const label = b.shortPlate || b.plate;
+      const stateTag = b.arrived ? '到站' : `${Math.round(b.progress * 100)}%`;
+
+      return `
+        <div class="h-bus-marker ${isLocked ? 'locked' : ''} ${b.arrived ? 'arrived' : ''}"
+             style="left:${b.x}px; bottom:${bottomPx}px; z-index:${10 - tier};"
+             onclick="openTelemetry('${b.id}')">
+          <div class="h-bus-bubble">
+            <span>🚌 ${label}</span>
+            <span class="h-bus-sub">${stateTag}</span>
+          </div>
+          <div class="h-bus-pointer"></div>
+        </div>
+      `;
+    }).join('');
+
+    // Footer summary + minimap
+    const sel = stops[state.selectedOrder - 1];
+    document.getElementById('hFooterStop').textContent = `第 ${sel.order} 站 · ${sel.name}`;
+    document.getElementById('hFooterDist').textContent = sel.order < stops.length
+      ? `至下一站 ${formatDist(sel.distToNext)}`
+      : '终点站';
+
+    const pct = ((sel.order - 1) / (stops.length - 1)) * 100;
+    document.getElementById('hMinimapFill').style.width = `${pct}%`;
+    document.getElementById('hMinimapStopDot').style.left = `${pct}%`;
+    document.getElementById('hMinimapBusDots').innerHTML = state.buses.map(b => {
+      const bp = ((b.order - 1) / (stops.length - 1)) * 100;
+      return `<div class="h-minimap-bus-dot" style="left:${bp}%"></div>`;
+    }).join('');
+
+    updateMinimapViewport();
+  }
+
+  function renderVerticalRail(stops) {
+    const container = document.getElementById('verticalRailView');
+    const byOrder = {};
+    state.buses.forEach(b => {
+      (byOrder[b.order] = byOrder[b.order] || []).push(b);
+    });
+
+    container.innerHTML = stops.map((stop, i) => {
+      const nextStop = stops[i + 1];
+      const isSelected = stop.order === state.selectedOrder;
+      const isPassed = stop.order < state.selectedOrder;
+      const isFirst = i === 0;
+      const isLast = i === stops.length - 1;
+      const topClass = isFirst ? 'none' : (stop.order <= state.selectedOrder ? 'passed' : '');
+      const botClass = isLast ? 'none' : (stop.order < state.selectedOrder ? 'passed' : '');
+
+      const arrivedHere = (byOrder[stop.order] || []).filter(b => b.arrived);
+      const inTransitToNext = nextStop ? (byOrder[nextStop.order] || []).filter(b => !b.arrived) : [];
+
+      const arrivedHtml = arrivedHere.map(b => `
+        <span class="v-arrived-bus" onclick="event.stopPropagation(); openTelemetry('${b.id}')">🚌 ${b.shortPlate || b.plate} 已到站</span>
+      `).join('');
+
+      const transitHtml = inTransitToNext.map(b => {
+        const isLocked = state.stage === 'onboard' && state.lockedBusId === b.id;
+        return `
+          <div class="v-transit-row">
+            <div class="v-order"></div>
+            <div class="v-axis"><div class="v-line-bottom ${botClass}" style="flex:1"></div></div>
+            <div class="v-transit-card ${isLocked ? 'locked' : ''}" onclick="openTelemetry('${b.id}')">
+              <span class="plate-badge ${b.ev ? 'ev' : ''}" style="padding:2px 6px; font-size:11px;">${b.shortPlate || b.plate}</span>
+              <span class="v-transit-meta">${isLocked ? '我乘坐' : '在途行驶'} ${Math.round(b.progress * 100)}%</span>
+              <span class="v-transit-speed">${b.speed} km/h · 详情 ›</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="v-stop-item" id="v-stop-${stop.order}">
+          <div class="v-row ${isSelected ? 'selected' : ''} ${isPassed ? 'passed' : ''}" onclick="selectStop(${stop.order})">
+            <div class="v-order">${String(stop.order).padStart(2, '0')}</div>
+            <div class="v-axis">
+              <div class="v-line-top ${topClass}"></div>
+              <div class="v-node ${isSelected ? 'selected' : (isPassed ? 'passed' : '')}"></div>
+              <div class="v-line-bottom ${botClass}"></div>
+            </div>
+            <div class="v-info">
+              <div class="v-name-line">
+                <span class="v-name">${stop.name}</span>
+                ${isSelected ? `<span class="role-chip">${state.stage === 'onboard' ? '下车站' : '候车中'}</span>` : ''}
+              </div>
+              <div class="v-sub">${!isLast ? `至下一站 ${formatDist(stop.distToNext)}` : '终点站'}</div>
+            </div>
+            ${arrivedHtml}
+          </div>
+          ${transitHtml}
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderBusList(stops) {
+    const c = document.getElementById('busListContainer');
+    c.innerHTML = state.buses.map(b => {
+      const target = stops[b.order - 1];
+      const left = state.selectedOrder - b.order;
+      const distStr = left < 0 ? '已过站' : (left === 0 && b.arrived ? '已到本站' : `距目标站 ${left} 站`);
+      return `
+        <div class="bus-list-row" onclick="openTelemetry('${b.id}')">
+          <div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span class="plate-badge ${b.ev ? 'ev' : ''}">${b.plate}</span>
+              <span style="font-size:13px; font-weight:700;">${b.arrived ? '停靠' : '驶向'} ${target.name}</span>
+            </div>
+            <div style="font-size:12px; color:var(--ink-2); margin-top:4px;">第 ${b.order} 站 · ${b.speed} km/h · 进度 ${Math.round(b.progress * 100)}%</div>
+          </div>
+          <div style="font-size:12px; font-weight:700; color:${left < 0 ? 'var(--ink-3)' : 'var(--accent)'};">${distStr} ›</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderBottomBar(selStop) {
+    const bar = document.getElementById('bottomBar');
+    const ruleText = { '1m': '前1分震', '2m': '前2分震', '1s': '前1站震', '2s': '前2站震' }[state.alertRule];
+    const qrSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h6"/></svg>`;
+
+    if (state.stage === 'onboard') {
+      bar.innerHTML = `
+        <button class="cta-primary" onclick="jumpToSelectedStop()">下车：${selStop.name} · ${ruleText}</button>
+        <button class="cta-outline" onclick="stopTracking()">已下车</button>
+      `;
+    } else if (state.stage === 'waiting') {
+      bar.innerHTML = `
+        <button class="cta-primary" onclick="confirmBoarded()">我上车了 · 设下车提醒</button>
+        <button class="cta-outline" onclick="stopTracking()">结束</button>
+        <button class="cta-qr" onclick="showToast('打开乘车码')">${qrSvg}</button>
+      `;
+    } else {
+      bar.innerHTML = `
+        <button class="cta-primary" onclick="startWaiting()">▶ 预约等车</button>
+        <button class="cta-tonal" onclick="confirmBoarded()">我已上车</button>
+        <button class="cta-qr" onclick="showToast('打开乘车码')">${qrSvg}</button>
+      `;
+    }
+  }
+
+  function updateMinimapViewport() {
+    const scroller = document.getElementById('hScroller');
+    const vp = document.getElementById('hMinimapViewport');
+    if (!scroller || !vp || scroller.scrollWidth <= 0) return;
+    const leftPct = (scroller.scrollLeft / scroller.scrollWidth) * 100;
+    const widthPct = Math.min(100, (scroller.clientWidth / scroller.scrollWidth) * 100);
+    vp.style.left = `${leftPct}%`;
+    vp.style.width = `${Math.max(8, widthPct)}%`;
+  }
+
+  // ===== 交互动作 =====
+  function toggleOrientation() {
+    state.orientation = state.orientation === 'horizontal' ? 'vertical' : 'horizontal';
+    state.locateMode = 'stop';
+    renderAll(true);
+    showToast(state.orientation === 'horizontal' ? '已切为横向站牌（居中至当前站）' : '已切为竖向列表（定位至当前站）');
+  }
+
+  function toggleLocateFocus() {
+    if (state.activeTab !== 'rail') switchTab('rail');
+    if (state.locateMode === 'bus') {
+      state.locateMode = 'stop';
+      renderAll(false);
+      scrollRailToOrder(state.selectedOrder, true);
+      showToast(`已回到第 ${state.selectedOrder} 站`);
+    } else {
+      const stops = buildStops();
+      const b = getNearestBus(stops) || state.buses[0];
+      if (!b) return showToast('当前暂无在途车辆');
+      state.locateMode = 'bus';
+      renderAll(false);
+      scrollRailToOrder(b.order, true);
+      showToast(`已定位车辆 ${b.plate}（第 ${b.order} 站）`);
+    }
+  }
+
+  function selectStop(order) {
+    state.selectedOrder = order;
+    state.locateMode = 'stop';
+    renderAll(false);
+    const stops = buildStops();
+    const role = state.stage === 'onboard' ? '下车站' : '候车站';
+    showToast(`已设${role}：第 ${order} 站 ${stops[order - 1].name}`);
+    if (state.orientation === 'horizontal') {
+      centerHorizontalToOrder(order, true);
+    }
+  }
+
+  function centerHorizontalToOrder(order, smooth = true) {
+    const scroller = document.getElementById('hScroller');
+    if (!scroller) return;
+    const targetX = (order - 1) * STOP_PITCH + STOP_PITCH / 2 + 20;
+    const left = Math.max(0, targetX - scroller.clientWidth / 2);
+    scroller.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
+  }
+
+  function scrollVerticalToOrder(order, smooth = true) {
+    const body = document.getElementById('scrollBody');
+    const el = document.getElementById(`v-stop-${order}`);
+    if (!body || !el) return;
+    const top = Math.max(0, el.offsetTop - body.clientHeight * 0.42);
+    body.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
+  }
+
+  function scrollRailToOrder(order, smooth = true) {
+    if (state.orientation === 'horizontal') {
+      centerHorizontalToOrder(order, smooth);
+    } else {
+      scrollVerticalToOrder(order, smooth);
+    }
+  }
+
+  function jumpToSelectedStop(toast = true) {
+    if (state.activeTab !== 'rail') switchTab('rail');
+    state.locateMode = 'stop';
+    const locateBtn = document.getElementById('locateToggleBtn');
+    const locateIcon = document.getElementById('locateToggleIcon');
+    if (locateBtn) {
+      locateBtn.classList.remove('active');
+      locateBtn.title = '定位最近车辆';
+    }
+    if (locateIcon) locateIcon.innerHTML = ICON_FIND_BUS;
+    scrollRailToOrder(state.selectedOrder, true);
+    if (toast) showToast(`已定位到第 ${state.selectedOrder} 站`);
+  }
+
+  function switchTab(tab) {
+    state.activeTab = tab;
+    document.querySelectorAll('.subtab-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+    document.getElementById('tabRailPane').style.display = tab === 'rail' ? 'block' : 'none';
+    document.getElementById('tabBusesPane').style.display = tab === 'buses' ? 'block' : 'none';
+    document.getElementById('tabMapPane').style.display = tab === 'map' ? 'block' : 'none';
+    if (tab === 'rail' && state.orientation === 'horizontal') {
+      requestAnimationFrame(() => updateMinimapViewport());
+    }
+  }
+
+  function switchDirection() {
+    state.direction = state.direction === 0 ? 1 : 0;
+    state.selectedOrder = Math.max(1, 48 - state.selectedOrder);
+    renderAll(true);
+    showToast('已切换运营方向');
+  }
+
+  function selectRule(rule) {
+    state.alertRule = rule;
+    document.querySelectorAll('.alert-chip').forEach(c => {
+      c.classList.toggle('selected', c.dataset.rule === rule);
+    });
+    renderBottomBar(buildStops()[state.selectedOrder - 1]);
+  }
+
+  function startWaiting() {
+    state.stage = 'waiting';
+    renderAll(false);
+    showToast('已开始预约等车 · 前台提醒已开启');
+  }
+
+  function confirmBoarded(busId) {
+    const stops = buildStops();
+    const b = (busId && state.buses.find(x => x.id === busId)) || getNearestBus(stops) || state.buses[0];
+    state.stage = 'onboard';
+    state.lockedBusId = b ? b.id : null;
+    if (state.selectedOrder < stops.length - 2) {
+      state.selectedOrder = Math.min(stops.length, state.selectedOrder + 5);
+    }
+    renderAll(true);
+    showToast(`已锁定 ${b?.plate || '当前车'} · 请在站牌点选下车站`);
+  }
+
+  function stopTracking() {
+    state.stage = 'idle';
+    state.lockedBusId = null;
+    renderAll(false);
+    showToast('已结束本次通勤追踪');
+  }
+
+  function openTelemetry(busId) {
+    const stops = buildStops();
+    const b = state.buses.find(x => x.id === busId);
+    if (!b) return;
+    state.inspectedBusId = busId;
+    const target = stops[b.order - 1];
+    const left = state.selectedOrder - b.order;
+    document.getElementById('sheetBusTitle').textContent = `在途车辆 ${b.plate}`;
+    document.getElementById('sheetBusSub').textContent = `${b.arrived ? '停靠在第' : '正在驶向第'} ${b.order} 站 · ${target.name}`;
+    const plateEl = document.getElementById('sheetBusPlate');
+    plateEl.textContent = b.plate;
+    plateEl.className = `plate-badge ${b.ev ? 'ev' : ''}`;
+    document.getElementById('sheetStops').textContent = left < 0 ? '已过站' : (left === 0 && b.arrived ? '已到站' : `${left} 站`);
+    document.getElementById('sheetSpeed').textContent = `${b.speed} km/h`;
+    document.getElementById('sheetProg').textContent = `${Math.round(b.progress * 100)}%`;
+    document.getElementById('telemetrySheet').classList.add('open');
+  }
+
+  function closeTelemetry() {
+    document.getElementById('telemetrySheet').classList.remove('open');
+  }
+
+  function boardFromSheet() {
+    const id = state.inspectedBusId;
+    closeTelemetry();
+    confirmBoarded(id);
+  }
+
+  function toggleFav() {
+    state.isFav = !state.isFav;
+    const svg = document.querySelector('#favBtn svg');
+    svg.setAttribute('fill', state.isFav ? 'var(--signal)' : 'none');
+    svg.setAttribute('stroke', state.isFav ? 'var(--signal)' : 'currentColor');
+    showToast(state.isFav ? '已收藏到常用通勤' : '已取消收藏');
+  }
+
+  function setBusScenario(n) {
+    state.busScenario = n;
+    state.buses = buildBuses(n);
+    document.getElementById('demoBus1').classList.toggle('active', n === 1);
+    document.getElementById('demoBus3').classList.toggle('active', n === 3);
+    renderAll(false);
+    showToast(n === 1 ? '已切回 1 辆在途（还原截图）' : '已模拟 3 辆在途（含到站与相邻车错位）');
+  }
+
+  function toggleTheme() {
+    const phone = document.getElementById('phone');
+    const next = phone.dataset.theme === 'dark' ? 'light' : 'dark';
+    phone.dataset.theme = next;
+    document.getElementById('demoTheme').classList.toggle('active', next === 'dark');
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+  }
+
+  // 鼠标拖拽横向滚动（方便 PC 端测试）+ 微缩条联动
+  (function initHorizontalDragAndMinimap() {
+    const scroller = document.getElementById('hScroller');
+    const minimap = document.getElementById('hMinimap');
+    let isDown = false, startX = 0, startScroll = 0;
+
+    scroller.addEventListener('scroll', updateMinimapViewport, { passive: true });
+    scroller.addEventListener('mousedown', e => {
+      isDown = true;
+      startX = e.pageX;
+      startScroll = scroller.scrollLeft;
+    });
+    window.addEventListener('mouseup', () => { isDown = false; });
+    scroller.addEventListener('mousemove', e => {
+      if (!isDown) return;
+      scroller.scrollLeft = startScroll - (e.pageX - startX);
+    });
+
+    minimap.addEventListener('click', e => {
+      const rect = minimap.getBoundingClientRect();
+      const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+      const order = Math.round(ratio * (FORWARD_STOP_NAMES.length - 1)) + 1;
+      centerHorizontalToOrder(order, true);
+    });
+  })();
+
+  // 初始化渲染并自动居中到第 37 站（羊楼司天桥）
+  renderAll(true);
+</script>
+</body>
+</html>

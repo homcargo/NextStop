@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>候车点 · 应用图标预览</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; background: light-dark(#f3f6f5,#0e1316); color: light-dark(#12171a,#eaf0f2) }
+  body { max-width: 680px; padding: 6vh 24px; margin: auto }
+  h1 { font-size: 24px; margin: 0 }
+  header, section { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px }
+  header { padding-bottom: 32px }
+  input { accent-color: #006b54 }
+  figure { margin: 0; text-align: center }
+  img { display: block; margin-inline: auto; width: min(60vw,270px) }
+  figcaption { margin-top: 12px; font-size: 14px }
+  section { margin-top: 48px; padding-top: 32px; border-top: 1px solid light-dark(#c8d5d0,#2f3c44); justify-content: space-around }
+  .round { border-radius: 50% }
+  .square { border-radius: 23% }
+  .mono { background: light-dark(#dff2ec,#0e3129); color: light-dark(#006b54,#a7f3dc) }
+  .guide { width: fit-content; position: relative; margin-inline: auto; }
+  body:has(input:checked) .guide::after { content: ""; position: absolute; inset: 4.1667%; border: 1px dashed #ffcb20; border-radius: 50% }
+</style>
+<header>
+  <h1>候车点</h1>
+  <label><input type="checkbox"> 显示 66 dp 安全区</label>
+</header>
+<main>
+  <figure>
+    <div class="guide"><img class="square" src="androidApp/src/main/res/ic_launcher-web.png" alt="绿底白色公交车，车窗里的线路以黄色站点结束"></div>
+    <figcaption>桌面图标</figcaption>
+  </figure>
+  <section aria-label="图标适配">
+    <figure><img style="width:72px" src="androidApp/src/main/res/mipmap-xxhdpi/ic_launcher_round.png" alt=""><figcaption>圆形</figcaption></figure>
+    <figure><img style="width:72px" src="androidApp/src/main/res/mipmap-xxhdpi/ic_launcher.png" alt=""><figcaption>圆角方形</figcaption></figure>
+    <figure><svg class="mono round" width="72" height="72" viewBox="18 18 72 72" fill="currentColor" style="display:block">
+      <path fill-rule="evenodd" d="M42 30H66C72.1 30 76 34.6 76 40.5V66.5Q76 71.5 71 72.2V75.5Q71 78 68.5 78H66.5Q64 78 64 75.5V72.3H44V75.5Q44 78 41.5 78H39.5Q37 78 37 75.5V72.2Q32 71.5 32 66.5V40.5C32 34.6 35.9 30 42 30Z M46 33.6H62A1.7 1.7 0 0 1 62 37H46A1.7 1.7 0 0 1 46 33.6Z M39.5 39.8H68.5Q73.2 39.8 73.2 44.5V54.8Q73.2 58.5 69.5 58.5H38.5Q34.8 58.5 34.8 54.8V44.5Q34.8 39.8 39.5 39.8Z M37 65.2A2.9 2.9 0 1 0 42.8 65.2A2.9 2.9 0 1 0 37 65.2Z M65.2 65.2A2.9 2.9 0 1 0 71 65.2A2.9 2.9 0 1 0 65.2 65.2Z"/>
+      <path d="M34 48.2H66.3V50.2H34Z M62.8 49.2A3.5 3.5 0 1 0 69.8 49.2A3.5 3.5 0 1 0 62.8 49.2Z"/>
+    </svg><figcaption>主题图标</figcaption></figure>
+    <figure><img style="width:36px" src="androidApp/src/main/res/mipmap-hdpi/ic_launcher.png" alt=""><figcaption>小尺寸</figcaption></figure>
+  </section>
+</main>
+</html>

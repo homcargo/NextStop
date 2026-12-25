@@ -1,0 +1,47 @@
+package com.trackr.app.di
+
+import com.trackr.core.data.local.LocalMigrationFlags
+import com.trackr.core.data.repository.HomeCoordinates
+import com.trackr.core.data.route.FavoriteGroupSelection
+import com.trackr.core.data.route.FavoritesGroupDataFix
+import com.trackr.core.data.route.RouteAlignmentService
+import com.trackr.core.data.route.RouteGroupSaver
+import com.trackr.feature.bus.busModule
+import com.trackr.feature.favorites.favoritesModule
+import com.trackr.feature.line.lineModule
+import com.trackr.feature.me.meModule
+import com.trackr.feature.search.searchModule
+import com.trackr.feature.stop.stopModule
+import org.koin.core.module.Module
+import org.koin.dsl.module
+
+/**
+ * 收藏共用的数据层对象（第 17 步从 `FavoritesGroupViewModel` 拆出来，都是 `single`）：
+ * 对齐备忘跟着进程，收藏、编辑收藏共用一份。
+ * 迁移版本号 [LocalMigrationFlags] 由平台层提供（Android：存在设置里）。
+ */
+val routeDataModule: Module = module {
+    single { RouteAlignmentService(settings = get(), realtime = get(), coordinator = get()) }
+    single { FavoriteGroupSelection() }
+    // 首页当前坐标，给搜索用（拆分前搜索直接读首页状态）
+    single { HomeCoordinates() }
+    single { RouteGroupSaver(groupRepository = get(), alignment = get(), selection = get()) }
+    single { FavoritesGroupDataFix(groupRepository = get(), alignment = get(), migrationFlags = get()) }
+}
+
+/**
+ * `:composeApp` 组装的全部功能模块；平台入口（Android 的 TrackrApp）把它们和自己的平台模块一起交给 Koin。
+ *
+ * iOS 阶段 G 已冻结（2026-11-04 决策）：iOS 暂无 Xcode 入口与平台绑定，这里不再保留只在 iOS 生效的
+ * 空模块分支；恢复 iOS 排期时再按平台补模块。
+ */
+val trackrModules: List<Module>
+    get() = listOf(
+        routeDataModule,
+        busModule,
+        searchModule,
+        stopModule,
+        lineModule,
+        favoritesModule,
+        meModule,
+    )

@@ -1,0 +1,1982 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>候车点 · 长辈模式（全页面交互验收设计稿 v4.2）</title>
+<style>
+  /* =====================================================================
+   * 候车点 · 长辈模式 ElderTokens（WCAG AAA 高对比 ≥ 7:1 · 最小字 18px · 最小触控 64px）
+   * 延续候车点 v4 站牌信号绿 + 乘车钴蓝品牌基因，加深户外阳光可读性
+   * ===================================================================== */
+  :root {
+    --studio-bg: #DCE4E0;
+    --studio-panel: #FFFFFF;
+    --studio-border: #C4D1CC;
+
+    --bg: #EEF2F0;
+    --card: #FFFFFF;
+    --surface-var: #DFE8E4;
+    --border: #A8BAB2;
+    --border-soft: #CCD8D3;
+
+    --ink: #000000;
+    --ink-2: #262E32;
+    --ink-3: #455157;
+
+    /* 候车 · 深站牌信号绿（白底对比度 8.3:1） */
+    --go: #005A45;
+    --go-on: #FFFFFF;
+    --go-tint: #D5EFE5;
+    --go-ink: #003125;
+
+    /* 乘车 · 深搪瓷钴蓝（白底对比度 10.6:1） */
+    --rail: #123D7A;
+    --rail-on: #FFFFFF;
+    --rail-tint: #DAEAFD;
+    --rail-ink: #072047;
+
+    /* 提醒/紧急 · 深信号朱红（白底对比度 6.8:1） */
+    --alert: #B83109;
+    --alert-on: #FFFFFF;
+    --alert-tint: #FDE5DC;
+    --alert-ink: #6E1A02;
+
+    /* 公告/警示 · 深琥珀（白底对比度 7.5:1） */
+    --warn: #7A4400;
+    --warn-tint: #FCEBC4;
+    --warn-border: #D49A2A;
+
+    --font-scale: 1;
+    --font-sans: "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+
+  [data-theme="dark"] {
+    --bg: #000000;
+    --card: #12171A;
+    --surface-var: #1E272B;
+    --border: #55676E;
+    --border-soft: #313E44;
+
+    --ink: #FFFFFF;
+    --ink-2: #DCE5E8;
+    --ink-3: #B3C1C7;
+
+    --go: #4CE8B8;
+    --go-on: #00241A;
+    --go-tint: #0C352A;
+    --go-ink: #B7FCE6;
+
+    --rail: #7AB8FF;
+    --rail-on: #041D3D;
+    --rail-tint: #102C52;
+    --rail-ink: #D4E8FF;
+
+    --alert: #FF8764;
+    --alert-on: #300A00;
+    --alert-tint: #40170C;
+    --alert-ink: #FFD2C4;
+
+    --warn: #FFCA6B;
+    --warn-tint: #382506;
+    --warn-border: #9E6E14;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--studio-bg);
+    color: #12171A;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    padding: 20px 16px 48px;
+  }
+
+  /* 顶部验收控制台 */
+  .studio-header {
+    max-width: 1380px;
+    margin: 0 auto 20px;
+    background: var(--studio-panel);
+    border: 1.5px solid var(--studio-border);
+    border-radius: 18px;
+    padding: 14px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    box-shadow: 0 4px 18px rgba(10, 30, 24, 0.06);
+  }
+  .studio-brand h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 800;
+    color: #003125;
+  }
+  .studio-brand p {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: #425056;
+  }
+  .studio-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .tool-seg {
+    display: inline-flex;
+    background: #E9F0ED;
+    border: 1px solid #C5D3CE;
+    border-radius: 11px;
+    padding: 3px;
+    gap: 3px;
+  }
+  .tool-btn {
+    border: 1px solid #C5D3CE;
+    background: #FFFFFF;
+    color: #12171A;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 7px 12px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+  .tool-seg .tool-btn { border-color: transparent; background: transparent; padding: 6px 12px; }
+  .tool-btn:hover { background: #F1F6F4; }
+  .tool-btn.active {
+    background: #005A45;
+    border-color: #005A45;
+    color: #FFFFFF;
+  }
+
+  /* =====================================================================
+   * 视图一：真机交互体验模式 (Interactive Mode)
+   * ===================================================================== */
+  .interactive-layout {
+    max-width: 1320px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 270px 410px 1fr;
+    gap: 22px;
+    align-items: start;
+  }
+  @media (max-width: 1140px) {
+    .interactive-layout { grid-template-columns: 240px 400px; justify-content: center; }
+    .spec-aside { grid-column: 1 / -1; max-width: 662px; }
+  }
+  @media (max-width: 720px) {
+    .interactive-layout { grid-template-columns: 1fr; justify-items: center; }
+  }
+
+  .nav-aside, .spec-aside {
+    background: var(--studio-panel);
+    border: 1.5px solid var(--studio-border);
+    border-radius: 18px;
+    padding: 16px;
+  }
+  .aside-title {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 800;
+    color: #003125;
+  }
+  .page-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .page-nav-btn {
+    border: 1.5px solid #D8E3DE;
+    background: #F7FAF9;
+    color: #12171A;
+    font-family: inherit;
+    text-align: left;
+    padding: 9px 11px;
+    border-radius: 11px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    transition: background 0.14s, border-color 0.14s;
+  }
+  .page-nav-btn:hover { background: #EAF3EF; }
+  .page-nav-btn.active {
+    background: #005A45;
+    border-color: #005A45;
+    color: #FFFFFF;
+  }
+  .page-nav-btn .pn-name { font-size: 13px; font-weight: 700; display: block; }
+  .page-nav-btn .pn-sub { font-size: 11px; opacity: 0.78; display: block; margin-top: 1px; }
+  .page-nav-btn .pn-tag {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(0, 90, 69, 0.1);
+    color: #005A45;
+    flex-shrink: 0;
+  }
+  .page-nav-btn.active .pn-tag { background: rgba(255,255,255,0.22); color: #FFFFFF; }
+
+  .spec-block {
+    background: #F6F9F8;
+    border: 1px solid #D7E2DD;
+    border-radius: 13px;
+    padding: 12px 13px;
+    margin-bottom: 10px;
+  }
+  .spec-block h3 {
+    margin: 0 0 5px;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #005A45;
+  }
+  .spec-block p, .spec-block li {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: #2C363B;
+  }
+  .spec-block ul { margin: 4px 0 0; padding-left: 17px; }
+  .token-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    margin-top: 6px;
+  }
+  .token-table th, .token-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid #DCE5E1;
+    text-align: left;
+  }
+  .token-table th { color: #455157; font-weight: 700; }
+
+  /* =====================================================================
+   * 视图二：全页面平铺验收墙 (Gallery Overview Mode)
+   * ===================================================================== */
+  .gallery-layout {
+    max-width: 1380px;
+    margin: 0 auto;
+    display: none;
+  }
+  .gallery-layout.open { display: block; }
+  .gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(386px, 1fr));
+    gap: 28px 22px;
+    justify-items: center;
+  }
+  .gallery-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .gallery-caption {
+    width: 386px;
+    background: #FFFFFF;
+    border: 1.5px solid var(--studio-border);
+    border-radius: 14px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .gallery-caption b { font-size: 14px; color: #003125; display: block; }
+  .gallery-caption span { font-size: 12px; color: #455157; display: block; margin-top: 2px; }
+  .gallery-open-btn {
+    border: none;
+    background: #D5EFE5;
+    color: #003125;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* =====================================================================
+   * 手机真机框架与长辈模式核心 UI 组件（所有页面复用同一套高对比大字样式）
+   * ===================================================================== */
+  .phone {
+    width: 396px;
+    max-width: 100%;
+    height: 828px;
+    border-radius: 40px;
+    border: 8px solid #151B1E;
+    background: var(--bg);
+    color: var(--ink);
+    box-shadow: 0 22px 54px rgba(10, 28, 22, 0.22);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    font-size: calc(20px * var(--font-scale));
+  }
+  .phone.gallery-phone {
+    width: 386px;
+    height: 786px;
+  }
+
+  .status-bar {
+    height: 36px;
+    padding: 8px 22px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--ink);
+    background: var(--bg);
+    flex-shrink: 0;
+  }
+  .status-batt {
+    padding: 1px 6px;
+    border: 1.8px solid var(--ink);
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 800;
+  }
+
+  /* 顶部栏：首页左城市右大字「设置」；子页统一左上角 64px「← 返回」 */
+  .e-topbar {
+    min-height: 72px;
+    padding: 6px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--bg);
+    flex-shrink: 0;
+  }
+  .e-city-btn {
+    border: 2px solid var(--border);
+    background: var(--card);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: calc(24px * var(--font-scale));
+    font-weight: 800;
+    min-height: 58px;
+    padding: 0 14px 0 16px;
+    border-radius: 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    max-width: 64%;
+  }
+  .e-city-btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .e-top-action {
+    border: 2px solid var(--border);
+    background: var(--card);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: calc(19px * var(--font-scale));
+    font-weight: 800;
+    min-height: 58px;
+    padding: 0 14px;
+    border-radius: 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .e-back-btn {
+    border: 2px solid var(--border);
+    background: var(--card);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: calc(21px * var(--font-scale));
+    font-weight: 800;
+    min-height: 60px;
+    padding: 0 18px 0 12px;
+    border-radius: 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .e-page-title {
+    font-size: calc(24px * var(--font-scale));
+    font-weight: 800;
+    color: var(--ink);
+    margin-left: auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 滚动区 */
+  .e-scroll {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 4px 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .e-scroll::-webkit-scrollbar { width: 5px; }
+  .e-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 5px; }
+
+  /* 搜索大条（66px 高 + 说话找车大钮） */
+  .e-search-box {
+    min-height: 66px;
+    background: var(--card);
+    border: 2.5px solid var(--go);
+    border-radius: 18px;
+    padding: 6px 6px 6px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+  }
+  .e-search-input {
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--ink);
+    font-family: inherit;
+    font-size: calc(20px * var(--font-scale));
+    font-weight: 600;
+    flex: 1;
+    min-width: 0;
+  }
+  .e-search-placeholder {
+    font-size: calc(20px * var(--font-scale));
+    font-weight: 600;
+    color: var(--ink-2);
+    flex: 1;
+  }
+  .e-mic-btn {
+    border: none;
+    background: var(--go);
+    color: var(--go-on);
+    font-family: inherit;
+    font-size: calc(18px * var(--font-scale));
+    font-weight: 800;
+    min-height: 52px;
+    padding: 0 14px;
+    border-radius: 13px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* 醒目公交公告条 */
+  .e-notice-bar {
+    background: var(--warn-tint);
+    border: 2px solid var(--warn-border);
+    color: var(--warn);
+    border-radius: 16px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    text-align: left;
+    font-family: inherit;
+    width: 100%;
+  }
+  .e-notice-bar .nt-txt {
+    flex: 1;
+    min-width: 0;
+    font-size: calc(18px * var(--font-scale));
+    font-weight: 800;
+    color: var(--warn);
+    line-height: 1.35;
+  }
+  .e-notice-bar .nt-more {
+    font-size: calc(17px * var(--font-scale));
+    font-weight: 800;
+    color: var(--warn);
+    flex-shrink: 0;
+  }
+
+  /* 章节大标题 */
+  .e-sec-title {
+    font-size: calc(22px * var(--font-scale));
+    font-weight: 800;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 2px 0;
+  }
+  .e-sec-sub {
+    font-size: calc(17px * var(--font-scale));
+    font-weight: 700;
+    color: var(--ink-2);
+  }
+
+  /* 卡片 */
+  .e-card {
+    background: var(--card);
+    color: var(--ink);
+    border: 2px solid var(--border);
+    border-radius: 20px;
+    padding: 16px;
+    width: 100%;
+  }
+  .e-card.signal-card {
+    border-color: var(--go);
+    border-width: 2.5px;
+  }
+  .e-card.waiting-hero {
+    background: var(--go);
+    color: var(--go-on);
+    border-color: var(--go);
+  }
+  .e-card.onboard-hero {
+    background: var(--rail);
+    color: var(--rail-on);
+    border-color: var(--rail);
+  }
+
+  /* 高对比大线路号徽章 */
+  .e-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 78px;
+    max-width: 150px;
+    min-height: 48px;
+    padding: 0 12px;
+    border-radius: 12px;
+    background: var(--go);
+    color: var(--go-on);
+    font-size: calc(24px * var(--font-scale));
+    font-weight: 900;
+    flex-shrink: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .e-badge.rail { background: var(--rail); color: var(--rail-on); }
+  .e-badge.invert-go { background: var(--go-on); color: var(--go); }
+  .e-badge.invert-rail { background: var(--rail-on); color: var(--rail); }
+
+  .e-line-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .e-stop-name {
+    font-size: calc(21px * var(--font-scale));
+    font-weight: 800;
+    line-height: 1.25;
+  }
+  .e-dir-text {
+    font-size: calc(18px * var(--font-scale));
+    font-weight: 600;
+    color: var(--ink-2);
+    margin-top: 2px;
+  }
+  .waiting-hero .e-dir-text, .onboard-hero .e-dir-text { color: inherit; opacity: 0.92; }
+
+  /* 56px 超大到站数字 */
+  .e-eta-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+  }
+  .e-eta {
+    font-size: calc(54px * var(--font-scale));
+    font-weight: 900;
+    line-height: 1.04;
+    letter-spacing: -0.02em;
+    color: var(--go);
+  }
+  .e-eta.rail-text { color: var(--rail); }
+  .e-eta.alert-text { color: var(--alert); }
+  .waiting-hero .e-eta, .onboard-hero .e-eta { color: inherit; }
+  .e-eta small {
+    font-size: calc(24px * var(--font-scale));
+    font-weight: 800;
+    margin-left: 3px;
+  }
+  .e-eta-word {
+    font-size: calc(36px * var(--font-scale));
+    font-weight: 900;
+    line-height: 1.1;
+  }
+  .e-eta-sub {
+    font-size: calc(19px * var(--font-scale));
+    font-weight: 700;
+    color: var(--ink-2);
+    margin-top: 4px;
+  }
+  .waiting-hero .e-eta-sub, .onboard-hero .e-eta-sub { color: inherit; opacity: 0.95; }
+
+  /* 统一 ≥ 64px 高大按钮 */
+  .e-btn-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .e-btn {
+    border: none;
+    font-family: inherit;
+    min-height: 64px;
+    padding: 0 14px;
+    border-radius: 16px;
+    font-size: calc(19px * var(--font-scale));
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    flex: 1;
+    text-align: center;
+    line-height: 1.2;
+  }
+  .e-btn:active { opacity: 0.86; }
+  .e-btn.xl { min-height: 70px; font-size: calc(21px * var(--font-scale)); }
+  .e-btn.go { background: var(--go); color: var(--go-on); }
+  .e-btn.go-tint { background: var(--go-tint); color: var(--go-ink); border: 2px solid var(--go); }
+  .e-btn.rail { background: var(--rail); color: var(--rail-on); }
+  .e-btn.rail-tint { background: var(--rail-tint); color: var(--rail-ink); border: 2px solid var(--rail); }
+  .e-btn.outline { background: var(--card); color: var(--ink); border: 2px solid var(--border); }
+  .e-btn.danger { background: var(--alert-tint); color: var(--alert-ink); border: 2px solid var(--alert); }
+  .e-btn.white-on-dark { background: #FFFFFF; color: #003125; }
+  .e-btn.white-on-rail { background: #FFFFFF; color: #072047; }
+  .e-btn.ghost-on-dark { background: transparent; color: #FFFFFF; border: 2.5px solid #FFFFFF; }
+
+  /* 列表容器与大行 */
+  .e-list {
+    background: var(--card);
+    border: 2px solid var(--border);
+    border-radius: 20px;
+    overflow: hidden;
+  }
+  .e-list-row {
+    min-height: 78px;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    font-family: inherit;
+    text-align: left;
+  }
+  .e-list-row + .e-list-row { border-top: 2px solid var(--border-soft); }
+  .e-list-row:active { background: var(--surface-var); }
+  .e-list-main { flex: 1; min-width: 0; }
+  .e-list-right { text-align: right; flex-shrink: 0; }
+  .e-list-right b { display: block; font-size: calc(24px * var(--font-scale)); font-weight: 900; color: var(--go); line-height: 1.15; }
+  .e-list-right span { display: block; font-size: calc(17px * var(--font-scale)); font-weight: 700; color: var(--ink-2); }
+
+  /* 精简站序行（前后站 & 换站列表） */
+  .e-stop-row {
+    min-height: 68px;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    width: 100%;
+    font-family: inherit;
+    text-align: left;
+  }
+  .e-stop-row + .e-stop-row { border-top: 2px solid var(--border-soft); }
+  .e-stop-row.selected { background: var(--go-tint); color: var(--go-ink); }
+  .e-stop-row.selected-rail { background: var(--rail-tint); color: var(--rail-ink); }
+  .e-stop-row.passed { color: var(--ink-3); }
+  .e-stop-num {
+    width: 34px;
+    font-size: calc(18px * var(--font-scale));
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .e-stop-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 4px solid var(--go);
+    background: var(--card);
+    flex-shrink: 0;
+  }
+  .e-stop-row.passed .e-stop-dot { border-color: var(--border); background: var(--border); }
+  .e-stop-row.selected .e-stop-dot { background: var(--go); width: 20px; height: 20px; }
+  .e-stop-row.selected-rail .e-stop-dot { border-color: var(--rail); background: var(--rail); width: 20px; height: 20px; }
+  .e-stop-title {
+    flex: 1;
+    font-size: calc(20px * var(--font-scale));
+    font-weight: 800;
+  }
+  .e-stop-pill {
+    font-size: calc(16px * var(--font-scale));
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 10px;
+    flex-shrink: 0;
+  }
+  .e-stop-pill.bus { background: var(--go); color: var(--go-on); }
+  .e-stop-pill.here { background: var(--go-tint); color: var(--go-ink); border: 1.5px solid var(--go); }
+  .e-stop-pill.here-rail { background: var(--rail); color: var(--rail-on); }
+  .e-stop-pill.past { background: var(--surface-var); color: var(--ink-3); }
+
+  /* 设置大行与高对比大开关 */
+  .e-set-row {
+    min-height: 82px;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    width: 100%;
+    font-family: inherit;
+    text-align: left;
+  }
+  .e-set-row + .e-set-row { border-top: 2px solid var(--border-soft); }
+  .e-set-label { font-size: calc(21px * var(--font-scale)); font-weight: 800; display: block; }
+  .e-set-desc { font-size: calc(17px * var(--font-scale)); font-weight: 600; color: var(--ink-2); display: block; margin-top: 2px; }
+  .e-set-val { font-size: calc(19px * var(--font-scale)); font-weight: 800; color: var(--go); flex-shrink: 0; }
+
+  .e-switch {
+    width: 68px;
+    height: 40px;
+    border-radius: 999px;
+    background: var(--border);
+    position: relative;
+    flex-shrink: 0;
+    transition: background 0.16s;
+  }
+  .e-switch.on { background: var(--go); }
+  .e-switch::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #FFFFFF;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.25);
+    transition: transform 0.16s;
+  }
+  .e-switch.on::after { transform: translateX(28px); }
+
+  /* 城市大网格（2列，每格 ≥ 64px） */
+  .e-city-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .e-city-cell {
+    min-height: 66px;
+    border-radius: 16px;
+    border: 2px solid var(--border);
+    background: var(--card);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: calc(21px * var(--font-scale));
+    font-weight: 800;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .e-city-cell.selected {
+    background: var(--go);
+    border-color: var(--go);
+    color: var(--go-on);
+  }
+
+  /* 底部常驻「出示乘车码」长条（永不迷路） */
+  .e-bottom-dock {
+    padding: 10px 14px 18px;
+    background: var(--bg);
+    border-top: 2px solid var(--border-soft);
+    flex-shrink: 0;
+  }
+
+  /* 全屏到站 / 下车大提醒 */
+  .e-fullscreen-alert {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 28px 20px 24px;
+    background: var(--go);
+    color: var(--go-on);
+  }
+  .e-fullscreen-alert.alight {
+    background: var(--rail);
+    color: var(--rail-on);
+  }
+  .e-alert-kicker { font-size: calc(22px * var(--font-scale)); font-weight: 800; opacity: 0.94; }
+  .e-alert-big { font-size: calc(52px * var(--font-scale)); font-weight: 900; line-height: 1.1; margin: 16px 0 12px; }
+  .e-alert-detail { font-size: calc(23px * var(--font-scale)); font-weight: 700; line-height: 1.45; }
+  .e-pulse {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: currentColor;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+
+  /* 遮罩与常驻「知道了」对话框 / 弹层（绝不自动消失！） */
+  .e-scrim {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.62);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    z-index: 30;
+  }
+  .e-scrim.open { display: flex; }
+  .e-scrim.sheet { align-items: flex-end; padding: 0; }
+  .e-dialog {
+    width: 100%;
+    background: var(--card);
+    color: var(--ink);
+    border: 2.5px solid var(--border);
+    border-radius: 26px;
+    padding: 22px 18px;
+  }
+  .e-scrim.sheet .e-dialog {
+    border-radius: 26px 26px 0 0;
+    border-bottom: none;
+    padding-bottom: 26px;
+  }
+  .e-dialog h3 {
+    margin: 0 0 8px;
+    font-size: calc(25px * var(--font-scale));
+    font-weight: 900;
+  }
+  .e-dialog p {
+    margin: 0 0 16px;
+    font-size: calc(19px * var(--font-scale));
+    line-height: 1.5;
+    color: var(--ink-2);
+  }
+  .e-compare-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .e-compare-box {
+    border-radius: 16px;
+    padding: 12px;
+    text-align: center;
+    background: var(--surface-var);
+    border: 2px solid var(--border-soft);
+  }
+  .e-compare-box.elder {
+    background: var(--go-tint);
+    border-color: var(--go);
+    color: var(--go-ink);
+  }
+
+  /* 语音朗读状态横幅（长辈听得见也看得见正在读哪句） */
+  .e-speech-banner {
+    background: var(--go-tint);
+    border: 2px solid var(--go);
+    border-radius: 14px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--go-ink);
+    font-size: calc(17px * var(--font-scale));
+    font-weight: 800;
+  }
+
+  /* SVG 图标尺寸统一加粗放大 */
+  .e-ic { width: 26px; height: 26px; flex-shrink: 0; }
+  .e-ic-sm { width: 22px; height: 22px; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+  <!-- 顶部验收总控栏 -->
+  <header class="studio-header">
+    <div class="studio-brand">
+      <h1>候车点 · 长辈模式（全 11 页面交互验收设计稿）</h1>
+      <p>大字高对比（≥ 7:1）· 全触控 ≥ 64dp · 单栈不迷路 · 真实语音朗读（可点「读给我听」试听）</p>
+    </div>
+    <div class="studio-tools">
+      <div class="tool-seg">
+        <button class="tool-btn active" id="viewInteractiveBtn" onclick="setStudioView('interactive')">真机交互体验</button>
+        <button class="tool-btn" id="viewGalleryBtn" onclick="setStudioView('gallery')">全页面平铺总览（11 屏）</button>
+      </div>
+      <button class="tool-btn" id="themeBtn" onclick="toggleTheme()">深色高对比</button>
+      <button class="tool-btn" id="scaleBtn" onclick="toggleFontScale()">模拟系统放大 1.15×</button>
+    </div>
+  </header>
+
+  <!-- 模式 A：真机交互体验 -->
+  <main class="interactive-layout" id="interactiveView">
+    <!-- 左侧：全部页面快捷目录 -->
+    <aside class="nav-aside">
+      <h2 class="aside-title">全部页面直达（共 11 屏）</h2>
+      <div class="page-list" id="pageNavList"></div>
+    </aside>
+
+    <!-- 中间：可完整点按交互的真机 -->
+    <section>
+      <div class="phone" id="livePhone" data-theme="light"></div>
+    </section>
+
+    <!-- 右侧：当前页设计规范与 Token 对比 -->
+    <aside class="spec-aside">
+      <h2 class="aside-title">长辈模式设计准则与核心规范</h2>
+      <div class="spec-block">
+        <h3>当前页面要点</h3>
+        <p id="currentPageNote">加载中…</p>
+      </div>
+      <div class="spec-block">
+        <h3>四大适老原则（延续候车点 v4 品牌色）</h3>
+        <ul>
+          <li><b>看得清：</b>最小字号 18sp、正文 20sp、到站大字 56sp；深信号绿 <code>#005A45</code> 与深钴蓝 <code>#123D7A</code> 均满足 WCAG AAA 对比度 ≥ 7:1。</li>
+          <li><b>点得准：</b>所有按钮/列表行 ≥ 64dp（主操作 70dp）；<b>取消所有纯图标按钮</b>，每个按钮都有清楚中文。</li>
+          <li><b>不迷路：</b>取消底部 Tab 切换，改用<b>单层返回栈</b>（每页左上角大号 <code>← 返回</code>），底部常驻<b>「出示乘车码」</b>；禁用自动消失提示条，改用点「知道了」确认框。</li>
+          <li><b>听得到 + 防坐过站：</b>车卡/线路/公告均带<b>「读给我听」</b>（系统 TTS），支持<b>等车提醒 → 上车设下车提醒 → 全屏大字提醒</b>完整闭环。</li>
+        </ul>
+      </div>
+      <div class="spec-block">
+        <h3>标准版 vs 长辈版 Token 映射</h3>
+        <table class="token-table">
+          <tr><th>项目</th><th>标准版</th><th>长辈模式</th></tr>
+          <tr><td>到站大字 (eta)</td><td>40sp</td><td><b>56sp Bold 等宽</b></td></tr>
+          <tr><td>主行 / 正文 / 最小字</td><td>15 / 14 / 12sp</td><td><b>22 / 20 / 18sp</b></td></tr>
+          <tr><td>最小触控高度</td><td>48dp</td><td><b>64dp（主钮 70dp）</b></td></tr>
+          <tr><td>方向与时间写法</td><td>临湘 → 羊楼司 / 06:00</td><td><b>开往 羊楼司 / 早6点</b></td></tr>
+          <tr><td>导航与乘车码</td><td>底部 2 Tab + 悬浮角标</td><td><b>单栈返回 + 底部常驻长条</b></td></tr>
+          <tr><td>多线一起等 / 地图轨迹</td><td>完整支持</td><td><b>收起简化，聚焦单车上下车</b></td></tr>
+        </table>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 模式 B：11 屏全页面平铺验收墙 -->
+  <section class="gallery-layout" id="galleryView">
+    <div class="gallery-grid" id="galleryGrid"></div>
+  </section>
+
+<script>
+  /* ==================== 图标 SVG（清晰加粗 2.4px） ==================== */
+  const IC = {
+    back: `<svg class="e-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>`,
+    down: `<svg class="e-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
+    chev: `<svg class="e-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`,
+    gear: `<svg class="e-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
+    search: `<svg class="e-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>`,
+    mic: `<svg class="e-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5M8 22h8"/></svg>`,
+    speak: `<svg class="e-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>`,
+    bell: `<svg class="e-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`,
+    qr: `<svg class="e-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h6"/></svg>`,
+    swap: `<svg class="e-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>`,
+    star: `<svg class="e-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/></svg>`,
+    starFill: `<svg class="e-ic-sm" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/></svg>`,
+    bus: `<svg class="e-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="14" rx="3"/><path d="M4 11h16"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/><path d="M6 17v3M18 17v3"/></svg>`,
+    pin: `<svg class="e-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>`,
+    check: `<svg class="e-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
+    mega: `<svg class="e-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 13v-2Z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>`
+  };
+
+  /* ==================== 真实临湘公交样本数据 ==================== */
+  const STOPS_16 = [
+    { order: 33, name: '羊楼司水泥厂' },
+    { order: 34, name: '羊楼司南通' },
+    { order: 35, name: '羊楼司政府' },
+    { order: 36, name: '羊楼司中学', hasBus: true, busPlate: '6508' },
+    { order: 37, name: '羊楼司天桥', nearest: true },
+    { order: 38, name: '羊楼司商贸城' },
+    { order: 39, name: '茶马古道口' },
+    { order: 40, name: '老街牌坊' },
+    { order: 46, name: '羊楼司车站' },
+    { order: 47, name: '羊楼司' }
+  ];
+
+  const NOTICES = [
+    {
+      title: '12月19日 临湘-岳阳 车辆开通时间通知',
+      date: '2026年12月19日',
+      content: '各位乘客：今日上午 7点30分 起，临湘至岳阳方向城乡巴士恢复正常发车，每 30 分钟一班，雨雪路面请提前 5 分钟到站候车，注意脚下安全。'
+    },
+    {
+      title: '16路 羊楼司天桥临时停靠',
+      date: '2026年12月18日',
+      content: '因天桥南侧道路养护，16路开往羊楼司方向请往南走 30 米在临时站牌候车，预计 3 日后恢复原站。'
+    }
+  ];
+
+  const CITIES = ['临湘', '岳阳', '汨罗', '长沙', '湘阴', '平江', '武汉', '深圳'];
+
+  /* ==================== 全部 11 个页面目录 ==================== */
+  const PAGES = [
+    { id: 'home',         name: '1. 长辈首页',       sub: '常坐车大卡 + 附近站 + 公告', tag: '核心', note: '首页取消底部 Tab 和分组标签，采用「我常坐的车」一张一卡大字设计（56sp 到站时间 + 读给我听 + 车快到叫我），紧接「离你最近的车站」，底部常驻 70dp 绿色「出示乘车码」长条。' },
+    { id: 'line_wait',    name: '2. 线路 · 候车态',  sub: '56sp大字 + 读给我听 + 简明前后站', tag: '核心', note: '线路页聚焦「还有多久来」：直接用「开往 羊楼司」与「早6点 到 晚6点半」口语表达；保留前后几站简明预览避免 47 站刷屏，点「换站」进大字选站页；点「车快到时叫我」开启响铃震动。' },
+    { id: 'line_onboard', name: '3. 线路 · 乘车下车提醒', sub: '深钴蓝防坐过站 + 下车规则', tag: '核心', note: '上车后整张核心卡切换为深搪瓷钴蓝（对比度 10.6:1），大字提示下车站与剩余站数，提供「提前1站 / 提前2站 / 提前2分钟」三枚大号规则钮，彻底解决长辈怕坐过站的焦虑。' },
+    { id: 'stop_picker',  name: '4. 选站 / 换站页',  sub: '大字一排一站 · 标明「车在这」', tag: '交互', note: '点线路页「换站」或「换下车站」进入：一行一站 68dp 高，用清晰文字标注「车已过」「车在这」「离你最近」，点一下直接选好返回，不用在复杂走向条里找小圆点。' },
+    { id: 'stop_detail',  name: '5. 站点详情页',     sub: '全站大字线路列表 + 一键朗读', tag: '核心', note: '展示当前车站经过的所有线路（去除多线一起等复杂选择），每条车 84dp 大行清晰列出「几路 / 开往哪 / 几分钟到」，右上角支持一键「读全部到站」。' },
+    { id: 'search',       name: '6. 语音找车搜索页', sub: '大号说话搜 + 最近找过 + 分方向', tag: '高频', note: '搜索栏 66dp 高，内置醒目「说话搜」按钮（调用系统语音输入）；最近找过做成大按钮直接点；结果按方向拆分「开往 羊楼司」「开往 临湘」，一眼不错方向。' },
+    { id: 'alert_wait',   name: '7. 全屏 · 车到站了', sub: '整屏深绿 + 朗读 + 乘车码直达', tag: '提醒', note: '应用在前台且车已进站时弹出整屏深信号绿提醒，同步响铃、强震动与语音播报，下方直接给出超大「出示乘车码」和「我上车了（设下车提醒）」双按钮。' },
+    { id: 'alert_alight', name: '8. 全屏 · 即将下车', sub: '整屏深蓝 + 准备下车提醒', tag: '提醒', note: '即将到达设定下车站前弹出整屏深钴蓝大提醒（下一站下车！），配语音播报与「再读一遍」「我知道了 · 已下车」两个防误触大钮。' },
+    { id: 'city_picker',  name: '9. 选择城市页',     sub: '大号定位卡 + 2列大字网格', tag: '工具', note: '去掉标准版 480 城双栏侧边索引，改为超大「当前定位：临湘」卡片 + 搜索框 + 2 列 66dp 大字城市按钮，长辈单指轻松点准。' },
+    { id: 'notices',      name: '10. 公交公告详情',  sub: '大字公告正文 + 逐条语音朗读', tag: '数据', note: '承接公交e出行实时停运/改线/开通公告，20sp 高行距排版，每条公告配「读给我听」大按钮，让老花眼长辈也能听清临时停运通知。' },
+    { id: 'settings',     name: '11. 长辈设置与关于', sub: '精简 7 项 + 大开关 + 一键回标准', tag: '设置', note: '保留长辈/子女真正会用的核心项（长辈模式总开关、候车/下车提前提醒、自动朗读、乘车码、数据源、锁屏显示、关于候车点），大号开关清晰可辨，关掉长辈模式弹确认框后一键回标准版。' },
+    { id: 'onboard_tip',  name: '★ 首次大字引导弹窗', sub: '系统字体 ≥ 1.3× 自动推荐', tag: '入口', note: '检测到系统字体放大（≥ 1.3 倍）时首次打开弹出一次，直观对比标准字号与长辈大字，一键开启长辈模式；点「先不用」后不再打扰，随时可在设置开启。' }
+  ];
+
+  /* ==================== 交互状态 ==================== */
+  const app = {
+    view: 'interactive', // 'interactive' | 'gallery'
+    theme: 'light',
+    largeScale: false,
+    page: 'home',
+    stack: ['home'],
+    city: '临湘',
+    source: '公交e出行',
+    transitCode: '支付宝',
+    waitRule: '提前 2 分钟',
+    alightRule: '提前 1 站',
+    autoSpeak: true,
+    lockScreen: true,
+    isFav16: true,
+    dir16: 0, // 0=羊楼司, 1=临湘
+    boardOrder: 37,
+    alightOrder: 46,
+    stopPickerMode: 'board', // 'board' | 'alight'
+    trackingPhase: 'idle',   // 'idle' | 'waiting' | 'onboard'
+    searchQuery: '16',
+    recentSearches: ['16路', '24路', '羊楼司天桥'],
+    speakingText: '',
+    modal: null, // null | { type: 'info' | 'confirm_exit' | 'transit_code' | 'pick_wait' | 'pick_alight' | 'pick_source' | 'about' | 'voice', ... }
+  };
+
+  /* ==================== 语音朗读（真实 Web Speech API + 可视横幅） ==================== */
+  function speakText(text) {
+    app.speakingText = text;
+    renderLive();
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'zh-CN';
+        u.rate = 0.92;
+        u.onend = () => {
+          if (app.speakingText === text) {
+            app.speakingText = '';
+            renderLive();
+          }
+        };
+        window.speechSynthesis.speak(u);
+      }
+    } catch (_) {}
+  }
+
+  function stopSpeaking() {
+    app.speakingText = '';
+    try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_) {}
+    renderLive();
+  }
+
+  /* ==================== 页面渲染器（同一套函数同时驱动交互真机与 11 屏画廊） ==================== */
+  function renderPhoneHtml(pageId, st, isGallery = false) {
+    const click = (expr) => isGallery ? `onclick="openFromGallery('${pageId}')"` : `onclick="${expr}"`;
+    const endStop = st.dir16 === 0 ? '羊楼司' : '临湘';
+    const boardStop = STOPS_16.find(s => s.order === st.boardOrder) || STOPS_16[4];
+    const alightStop = STOPS_16.find(s => s.order === st.alightOrder) || STOPS_16[8];
+    const stopsLeftWait = Math.max(1, boardStop.order - 36);
+    const waitMins = stopsLeftWait * 3;
+    const stopsLeftAlight = Math.max(1, alightStop.order - boardStop.order);
+    const alightMins = Math.max(2, Math.round(stopsLeftAlight * 1.4));
+
+    const statusBar = `
+      <div class="status-bar">
+        <span>16:23</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span>5G</span>
+          <span class="status-batt">65</span>
+        </div>
+      </div>`;
+
+    const speechBanner = (!isGallery && st.speakingText) ? `
+      <div class="e-speech-banner">
+        <span>🔊 正在朗读：${st.speakingText}</span>
+        <button class="e-btn outline" style="flex:none;min-height:42px;padding:0 12px;font-size:15px;" onclick="stopSpeaking()">停</button>
+      </div>` : '';
+
+    const qrDock = `
+      <div class="e-bottom-dock">
+        <button class="e-btn xl go" style="width:100%;" ${click("openTransitCodeModal()")}>
+          ${IC.qr}<span>出示乘车码（${st.transitCode}）</span>
+        </button>
+      </div>`;
+
+    // ---- 7. 全屏：车到站了 ----
+    if (pageId === 'alert_wait') {
+      return `${statusBar}
+        <div class="e-fullscreen-alert">
+          <div class="e-alert-kicker"><span class="e-pulse"></span>16路 · 开往 ${endStop}</div>
+          <div class="e-alert-big">车到站了！</div>
+          <div class="e-alert-detail">请快去 <b>${boardStop.name}</b> 上车<br/>车牌号：6508</div>
+          <div style="flex:1"></div>
+          <button class="e-btn xl white-on-dark" style="width:100%;flex:none;margin-bottom:12px;" ${click("openTransitCodeModal()")}>
+            ${IC.qr}<span>出示乘车码</span>
+          </button>
+          <button class="e-btn xl ghost-on-dark" style="width:100%;flex:none;margin-bottom:10px;" ${click("startOnBoardFlow()")}>
+            ${IC.bus}<span>我上车了 · 设下车提醒</span>
+          </button>
+          <button class="e-btn ghost-on-dark" style="width:100%;flex:none;border-width:1.5px;opacity:.9;" ${click("speakText('16路到' + '${boardStop.name}' + '了，车牌6508，请准备上车。')")}>
+            ${IC.speak}<span>再读一遍</span>
+          </button>
+        </div>`;
+    }
+
+    // ---- 8. 全屏：即将下车 ----
+    if (pageId === 'alert_alight') {
+      return `${statusBar}
+        <div class="e-fullscreen-alert alight">
+          <div class="e-alert-kicker"><span class="e-pulse"></span>16路 · 即将到达下车站</div>
+          <div class="e-alert-big">下一站下车！</div>
+          <div class="e-alert-detail">请拿好随身物品，准备在<br/><b>${alightStop.name}（第 ${alightStop.order} 站）</b> 下车</div>
+          <div style="flex:1"></div>
+          <button class="e-btn xl white-on-rail" style="width:100%;flex:none;margin-bottom:12px;" ${click("finishTrip()")}>
+            ${IC.check}<span>我知道了 · 已下车</span>
+          </button>
+          <button class="e-btn xl ghost-on-dark" style="width:100%;flex:none;" ${click("speakText('下一站是' + '${alightStop.name}' + '，请拿好随身物品准备下车。')")}>
+            ${IC.speak}<span>再读一遍</span>
+          </button>
+        </div>`;
+    }
+
+    // ---- 1. 长辈首页 (或带首次大字引导弹窗) ----
+    if (pageId === 'home' || pageId === 'onboard_tip') {
+      const trackingCard = st.trackingPhase === 'waiting' ? `
+        <div class="e-card waiting-hero" ${click("goTo('line_wait')")}>
+          <div style="font-size:18px;font-weight:800;"><span class="e-pulse"></span>正在等车 · 快到会响铃震动</div>
+          <div class="e-line-head" style="margin-top:10px;">
+            <span class="e-badge invert-go">16路</span>
+            <div>
+              <div class="e-stop-name">${boardStop.name}上车</div>
+              <div class="e-dir-text">开往 ${endStop} · ${st.waitRule}叫我</div>
+            </div>
+          </div>
+          <div class="e-eta-row">
+            <div class="e-eta">${waitMins}<small>分钟</small></div>
+            <div class="e-eta-sub">还有 ${stopsLeftWait} 站</div>
+          </div>
+          <div class="e-btn-row">
+            <button class="e-btn white-on-dark" ${click("event.stopPropagation(); goTo('alert_wait')")}>模拟到站提醒</button>
+            <button class="e-btn ghost-on-dark" ${click("event.stopPropagation(); startOnBoardFlow()")}>我上车了</button>
+          </div>
+        </div>` : (st.trackingPhase === 'onboard' ? `
+        <div class="e-card onboard-hero" ${click("goTo('line_onboard')")}>
+          <div style="font-size:18px;font-weight:800;"><span class="e-pulse"></span>正在坐车 · 下车前会叫你</div>
+          <div class="e-line-head" style="margin-top:10px;">
+            <span class="e-badge invert-rail">16路</span>
+            <div>
+              <div class="e-stop-name">下车站：${alightStop.name}</div>
+              <div class="e-dir-text">还有 ${stopsLeftAlight} 站 · ${st.alightRule}叫我</div>
+            </div>
+          </div>
+          <div class="e-btn-row">
+            <button class="e-btn white-on-rail" ${click("event.stopPropagation(); goTo('alert_alight')")}>模拟下车提醒</button>
+            <button class="e-btn ghost-on-dark" ${click("event.stopPropagation(); finishTrip()")}>已下车</button>
+          </div>
+        </div>` : '');
+
+      const onboardModal = pageId === 'onboard_tip' ? `
+        <div class="e-scrim open">
+          <div class="e-dialog">
+            <h3>字太小看不清？</h3>
+            <p>试试<b>候车点长辈模式</b>：字号更大、按钮更好点，还能语音读给你听。</p>
+            <div class="e-compare-row">
+              <div class="e-compare-box">
+                <div style="font-size:13px;color:var(--ink-3);">标准版</div>
+                <div style="font-size:18px;font-weight:700;margin-top:6px;">9 分钟</div>
+              </div>
+              <div class="e-compare-box elder">
+                <div style="font-size:15px;font-weight:800;">长辈模式</div>
+                <div style="font-size:32px;font-weight:900;margin-top:2px;">9 分钟</div>
+              </div>
+            </div>
+            <button class="e-btn xl go" style="width:100%;margin-bottom:10px;" ${click("goTo('home'); openInfoModal('已开启长辈模式', '以后打开候车点都会是大字大按钮。如果想换回标准版，点右上角「设置」就能切换。')")}>打开长辈模式</button>
+            <button class="e-btn outline" style="width:100%;" ${click("goTo('home')")}>先不用</button>
+          </div>
+        </div>` : '';
+
+      return `${statusBar}
+        <div class="e-topbar">
+          <button class="e-city-btn" ${click("goTo('city_picker')")}><span>${st.city}</span>${IC.down}</button>
+          <button class="e-top-action" ${click("goTo('settings')")}>${IC.gear}<span>设置</span></button>
+        </div>
+        <div class="e-scroll">
+          ${speechBanner}
+          <div class="e-search-box" ${click("goTo('search')")}>
+            ${IC.search}
+            <span class="e-search-placeholder">找线路、找车站</span>
+            <button class="e-mic-btn" ${click("event.stopPropagation(); openVoiceModal()")}>${IC.mic}<span>说话搜</span></button>
+          </div>
+
+          <button class="e-notice-bar" ${click("goTo('notices')")}>
+            ${IC.mega}
+            <span class="e-notice-txt nt-txt">公交通知：12月19日临湘-岳阳开通时间</span>
+            <span class="nt-more">查看 ›</span>
+          </button>
+
+          ${trackingCard}
+
+          <div class="e-sec-title"><span>我常坐的车</span><span class="e-sec-sub">点卡片看详情</span></div>
+          <div class="e-card signal-card" style="cursor:pointer;" ${click("goTo('line_wait')")}>
+            <div class="e-line-head">
+              <span class="e-badge">16路</span>
+              <div style="min-width:0;flex:1;">
+                <div class="e-stop-name">${boardStop.name}上车</div>
+                <div class="e-dir-text">开往 ${endStop}</div>
+              </div>
+            </div>
+            <div class="e-eta-row">
+              <div class="e-eta">${waitMins}<small>分钟</small></div>
+              <div class="e-eta-sub">还有 ${stopsLeftWait} 站 · 车牌 6508</div>
+            </div>
+            <div class="e-btn-row">
+              <button class="e-btn go-tint" ${click("event.stopPropagation(); speakText('16路，开往" + endStop + "，还有" + stopsLeftWait + "站，大约" + waitMins + "分钟到" + boardStop.name + "。')")}>${IC.speak}<span>读给我听</span></button>
+              <button class="e-btn go" ${click("event.stopPropagation(); startWaitingFlow()")}>${IC.bell}<span>快到叫我</span></button>
+            </div>
+          </div>
+
+          <div class="e-card" style="cursor:pointer;" ${click("goTo('line_wait')")}>
+            <div class="e-line-head">
+              <span class="e-badge">24路</span>
+              <div style="min-width:0;flex:1;">
+                <div class="e-stop-name">文白站上车</div>
+                <div class="e-dir-text">开往 文白</div>
+              </div>
+            </div>
+            <div class="e-eta-sub" style="margin-top:8px;">下一班：下午 4点40分 发车</div>
+          </div>
+
+          <div class="e-sec-title"><span>离你最近的车站</span><span class="e-sec-sub">2 个站</span></div>
+          <div class="e-list">
+            <button class="e-list-row" ${click("goTo('stop_detail')")}>
+              ${IC.pin}
+              <div class="e-list-main">
+                <div class="e-stop-name">文白</div>
+                <div class="e-dir-text">走 2 分钟（157米）· 3 条线</div>
+              </div>
+              <span class="e-set-val">看车 ›</span>
+            </button>
+            <button class="e-list-row" ${click("goTo('stop_detail')")}>
+              ${IC.pin}
+              <div class="e-list-main">
+                <div class="e-stop-name">羊楼司天桥</div>
+                <div class="e-dir-text">16路、14路、24路 等 12 条线</div>
+              </div>
+              <span class="e-set-val">看车 ›</span>
+            </button>
+          </div>
+        </div>
+        ${qrDock}
+        ${onboardModal}`;
+    }
+
+    // ---- 2. 线路详情 · 候车态 ----
+    if (pageId === 'line_wait') {
+      const previewStops = STOPS_16.filter(s => s.order >= 35 && s.order <= 39);
+      const waitBtnLabel = st.trackingPhase === 'waiting' ? '正在提醒（点我取消）' : '车快到时叫我';
+      return `${statusBar}
+        <div class="e-topbar">
+          <button class="e-back-btn" ${click("goBack()")}>${IC.back}<span>返回</span></button>
+          <span class="e-page-title">16路</span>
+        </div>
+        <div class="e-scroll">
+          ${speechBanner}
+          <div class="e-line-head" style="padding:0 2px;">
+            <span class="e-badge">16路</span>
+            <div style="min-width:0;flex:1;">
+              <div class="e-stop-name">开往 ${endStop}</div>
+              <div class="e-dir-text">早6点 到 晚6点半 · 3元</div>
+            </div>
+          </div>
+
+          <div class="e-card signal-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <div class="e-stop-name">在 ${boardStop.name} 上车</div>
+              <button class="e-btn outline" style="flex:none;min-height:50px;padding:0 14px;font-size:18px;" ${click("openStopPicker('board')")}>换站</button>
+            </div>
+            <div class="e-eta" style="margin-top:8px;">${waitMins}<small>分钟</small></div>
+            <div class="e-eta-sub">还有 ${stopsLeftWait} 站 · 车牌 6508</div>
+            <div class="e-dir-text">提醒方式：${st.waitRule}响铃震动</div>
+            <div class="e-btn-row">
+              <button class="e-btn go-tint" ${click("speakText('16路，开往" + endStop + "，还有" + stopsLeftWait + "站，大约" + waitMins + "分钟到" + boardStop.name + "，车牌6508。')")}>${IC.speak}<span>读给我听</span></button>
+            </div>
+          </div>
+
+          <button class="e-btn xl go" style="width:100%;flex:none;" ${click("toggleWaitingFlow()")}>
+            ${IC.bell}<span>${waitBtnLabel}</span>
+          </button>
+
+          <button class="e-btn rail-tint" style="width:100%;flex:none;" ${click("startOnBoardFlow()")}>
+            ${IC.bus}<span>我已经上车了（设下车提醒）</span>
+          </button>
+
+          <div class="e-btn-row" style="margin-top:0;">
+            <button class="e-btn outline" ${click("swapDir16()")}>${IC.swap}<span>换方向</span></button>
+            <button class="e-btn outline" ${click("toggleFav16()")}>${st.isFav16 ? IC.starFill : IC.star}<span>${st.isFav16 ? '已收藏' : '收藏到首页'}</span></button>
+          </div>
+
+          <div class="e-sec-title">
+            <span>附近几站位置</span>
+            <button class="e-btn outline" style="flex:none;min-height:44px;padding:0 12px;font-size:16px;" ${click("openStopPicker('board')")}>看全部 47 站</button>
+          </div>
+          <div class="e-list">
+            ${previewStops.map(s => {
+              const isSel = s.order === boardStop.order;
+              const isPast = s.order < boardStop.order;
+              const pill = s.hasBus
+                ? `<span class="e-stop-pill bus">车在这</span>`
+                : (isSel ? `<span class="e-stop-pill here">我在这等</span>` : (isPast ? `<span class="e-stop-pill past">车已过</span>` : ''));
+              return `<button class="e-stop-row ${isSel ? 'selected' : (isPast ? 'passed' : '')}" ${click("pickStopOrder(" + s.order + ", 'board')")}>
+                <span class="e-stop-num">${s.order}</span>
+                <span class="e-stop-dot"></span>
+                <span class="e-stop-title">${s.name}</span>
+                ${pill}
+              </button>`;
+            }).join('')}
+          </div>
+        </div>
+        ${qrDock}`;
+    }
+
+    // ---- 3. 线路详情 · 乘车下车提醒态 ----
+    if (pageId === 'line_onboard') {
+      const rules = ['提前 1 站', '提前 2 站', '提前 2 分钟'];
+      return `${statusBar}
+        <div class="e-topbar">
+          <button class="e-back-btn" ${click("goBack()")}>${IC.back}<span>返回</span></button>
+          <span class="e-page-title">正在坐 16路</span>
+        </div>
+        <div class="e-scroll">
+          ${speechBanner}
+          <div class="e-card onboard-hero">
+            <div style="font-size:18px;font-weight:800;"><span class="e-pulse"></span>到站前会响铃震动叫你下车</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;">
+              <div>
+                <div style="font-size:17px;opacity:.9;">下车站（第 ${alightStop.order} 站）</div>
+                <div style="font-size:25px;font-weight:900;margin-top:2px;">${alightStop.name}</div>
+              </div>
+              <button class="e-btn white-on-rail" style="flex:none;min-height:52px;padding:0 14px;font-size:18px;" ${click("openStopPicker('alight')")}>换下车站</button>
+            </div>
+            <div class="e-eta" style="margin-top:12px;">${alightMins}<small>分钟</small></div>
+            <div class="e-eta-sub">还有 ${stopsLeftAlight} 站下车 · 锁屏也能看到</div>
+          </div>
+
+          <div class="e-card">
+            <div style="font-size:19px;font-weight:800;margin-bottom:10px;">什么时候叫我下车？</div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              ${rules.map(r => `
+                <button class="e-btn ${st.alightRule === r ? 'rail' : 'outline'}" style="width:100%;flex:none;" ${click("setAlightRule('" + r + "')")}>
+                  ${st.alightRule === r ? IC.check : ''}<span>${r}响铃震动</span>
+                </button>`).join('')}
+            </div>
+          </div>
+
+          <div class="e-btn-row" style="margin-top:0;">
+            <button class="e-btn rail-tint" ${click("speakText('你正在坐16路，离下车站" + alightStop.name + "还有" + stopsLeftAlight + "站，大约" + alightMins + "分钟，请放心坐着。')")}>${IC.speak}<span>读给我听</span></button>
+            <button class="e-btn outline" ${click("goTo('alert_alight')")}>预览下车提醒</button>
+          </div>
+        </div>
+        <div class="e-bottom-dock">
+          <button class="e-btn xl danger" style="width:100%;" ${click("confirmFinishTrip()")}>
+            ${IC.check}<span>我已经下车了</span>
+          </button>
+        </div>`;
+    }
+
+    // ---- 4. 选站 / 换站页 ----
+    if (pageId === 'stop_picker') {
+      const isAlight = st.stopPickerMode === 'alight';
+      const curOrder = isAlight ? st.alightOrder : st.boardOrder;
+      return `${statusBar}
+        <div class="e-topbar">
+          <button class="e-back-btn" ${click("goBack()")}>${IC.back}<span>返回</span></button>
+          <span class="e-page-title">${isAlight ? '选下车站' : '选上车站'}</span>
+        </div>
+        <div class="e-scroll">
+          <div class="e-sec-title"><span>${isAlight ? '您要在哪一站下车？' : '您在哪一站上车？'}</span></div>
+          <div class="e-list">
+            ${STOPS_16.map(s => {
+              const isSel = s.order === curOrder;
+              const isPast = !isAlight && s.order < 36;
+              const selClass = isSel ? (isAlight ? 'selected-rail' : 'selected') : (isPast ? 'passed' : '');
+              const pill = isSel
+                ? `<span class="e-stop-pill ${isAlight ? 'here-rail' : 'here'}">${isAlight ? '下车站' : '当前选'}</span>`
+                : (s.hasBus ? `<span class="e-stop-pill bus">车在这</span>` : (s.nearest ? `<span class="e-stop-pill past">离你近</span>` : (isPast ? `<span class="e-stop-pill past">车已过</span>` : '')));
+              return `<button class="e-stop-row ${selClass}" ${click("pickStopOrder(" + s.order + ", '" + st.stopPickerMode + "', true)")}>
+                <span class="e-stop-num">${s.order}</span>
+                <span class="e-stop-dot"></span>
+                <span class="e-stop-title">${s.name}</span>
+                ${pill}
+              </button>`;
+            }).join('')}
+          </div>
+        </div>
+        ${qrDock}`;
+    }
+
+    // ---- 5. 站点详情页 ----
+    if (pageId === 'stop_detail') {
+      const lines = [
+        { name: '16路', to: '羊楼司', eta: '3分钟', sub: '还有 1 站', arrived: false },
+        { name: '14路', to: '临湘', eta: '到站了', sub: '快准备上车', arrived: true },
+        { name: '24路', to: '文白', eta: '12分钟', sub: '还有 5 站', arrived: false },
+        { name: '046',  to: '友爱', eta: '4点50发车', sub: '等待发车', arrived: false }
+      ];
+      return `${statusBar}
+        <div class="e-topbar">
+          <button class="e-back-btn" ${click("goBack()")}>${IC.back}<span>返回</span></button>
+          <button class="e-top-action" ${click("speakText('羊楼司天桥站：14路已经到站了；16路开往羊楼司，还有1站大约3分钟；24路还有5站。')")}>${IC.speak}<span>读到站</span></button>
+        </div>
+        <div class="e-scroll">
+          ${speechBanner}
+          <div style="padding:0 2px;">
+            <div style="font-size:28px;font-weight:900;">羊楼司天桥</div>
+            <div class="e-dir-text">经过 4 条主要线路 · 点一辆车看详情</div>
+          </div>
+
+          <div class="e-btn-row" style="margin-top:0;">
+            <button class="e-btn go" style="min-height:56px;">马路这边</button>
+            <button class="e-btn outline" style="min-height:56px;" ${click("openInfoModal('已切到马路对面站台', '这里显示反方向开往临湘城区的车辆。')")}>马路对面</button>
+          </div>
+
+          <div class="e-list">
+            ${lines.map(l => `
+              <button class="e-list-row" ${click("goTo('line_wait')")}>
+                <span class="e-badge">${l.name}</span>
+                <div class="e-list-main">
+                  <div class="e-stop-name">开往 ${l.to}</div>
+                  <div class="e-dir-text">${l.sub}</div>
+                </div>
+                <div class="e-list-right">
+                  <b style="${l.arrived ? 'color:var(--alert)' : ''}">${l.eta}</b>
+                  <span>详情 ›</span>
+                </div>
+              </button>`).join('')}
+          </div>
+        </div>
+        ${qrDock}`;
+    }
+
+    // ---- 6. 语音找车搜索页 ----
+    if (pageId === 'search') {
+      return `${statusBar}
+        <div class="e-topbar">
+          <button class="e-back-btn" ${click("goBack()")}>${IC.back}<span>返回</span></button>
+          <span class="e-page-title">找线路、车站</span>
+        </div>
+        <div class="e-scroll">
+          <div class="e-search-box">
+            ${IC.search}
+            <input class="e-search-input" value="${st.searchQuery}" placeholder="输几路或站名" ${isGallery ? 'readonly' : 'oninput="updateSearchQuery(this.value)"'} />
+            <button class="e-mic-btn" ${click("openVoiceModal()")}>${IC.mic}<span>说话</span></button>
+          </div>
+
+          <div class="e-sec-title"><span>最近找过</span></div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            ${st.recentSearches.map(q => `
+              <button class="e-btn outline" style="flex:none;min-height:54px;padding:0 16px;" ${click("updateSearchQuery('" + q.replace('路','') + "')")}>${q}</button>
+            `).join('')}
+          </div>
+
+          <div class="e-sec-title"><span>找到的线路</span></div>
+          <div class="e-list">
+            <button class="e-list-row" ${click("goTo('line_wait')")}>
+              <span class="e-badge">16路</span>
+              <div class="e-list-main">
+                <div class="e-stop-name">开往 羊楼司</div>
+                <div class="e-dir-text">临湘发车 · 共 47 站</div>
+              </div>
+              ${IC.chev}
+            </button>
+            <button class="e-list-row" ${click("swapDir16(); goTo('line_wait')")}>
+              <span class="e-badge">16路</span>
+              <div class="e-list-main">
+                <div class="e-stop-name">开往 临湘</div>
+                <div class="e-dir-text">羊楼司发车 · 共 47 站</div>
+              </div>
+              ${IC.chev}
+            </button>
+          </div>
+
+          <div class="e-sec-title"><span>找到的车站</span></div>
+          <div class="e-list">
+            <button class="e-list-row" ${click("goTo('stop_detail')")}>
+              ${IC.pin}
+              <div class="e-list-main">
+                <div class="e-stop-name">羊楼司天桥</div>
+                <div class="e-dir-text">经过 16路、14路、24路 等</div>
+              </div>
+              ${IC.chev}
+            </button>
+          </div>
+        </div>
+        ${qrDock}`;
+    }
+
+    // ---- 9. 选择城市页 ----
+    if (pageId === 'city_picker') {
+      return `${statusBar}
+        <div class="e-topbar">
+          <button class="e-back-btn" ${click("goBack()")}>${IC.back}<span>返回</span></button>
+          <span class="e-page-title">选择城市</span>
+        </div>
+        <div class="e-scroll">
+          <div class="e-search-box">
+            ${IC.search}
+            <span class="e-search-placeholder">输入城市名字，如：岳阳</span>
+          </div>
+
+          <button class="e-card signal-card" style="text-align:left;cursor:pointer;font-family:inherit;" ${click("pickCity('临湘')")}>
+            <div style="font-size:17px;font-weight:800;color:var(--go);">📍 手机当前定位</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;">
+              <span style="font-size:26px;font-weight:900;">临湘（城乡巴士）</span>
+              <span class="e-stop-pill bus">点我用这个</span>
+            </div>
+          </button>
+
+          <div class="e-sec-title"><span>常用与周边城市</span></div>
+          <div class="e-city-grid">
+            ${CITIES.map(c => `
+              <button class="e-city-cell ${st.city === c ? 'selected' : ''}" ${click("pickCity('" + c + "')")}>${c}</button>
+            `).join('')}
+          </div>
+        </div>`;
+    }
+
+    // ---- 10. 公交公告详情页 ----
+    if (pageId === 'notices') {
+      return `${statusBar}
+        <div class="e-topbar">
+          <button class="e-back-btn" ${click("goBack()")}>${IC.back}<span>返回</span></button>
+          <span class="e-page-title">${st.city}公交公告</span>
+        </div>
+        <div class="e-scroll">
+          ${speechBanner}
+          ${NOTICES.map(n => `
+            <div class="e-card" style="border-color:var(--warn-border);">
+              <div style="font-size:22px;font-weight:900;line-height:1.35;">${n.title}</div>
+              <div style="font-size:17px;font-weight:700;color:var(--ink-3);margin:6px 0 10px;">${n.date}</div>
+              <div style="font-size:20px;line-height:1.65;color:var(--ink);">${n.content}</div>
+              <div class="e-btn-row">
+                <button class="e-btn go-tint" ${click("speakText('" + n.title + "。" + n.content + "')")}>${IC.speak}<span>把这条读给我听</span></button>
+              </div>
+            </div>
+          `).join('')}
+        </div>`;
+    }
+
+    // ---- 11. 长辈设置页 ----
+    if (pageId === 'settings') {
+      return `${statusBar}
+        <div class="e-topbar">
+          <button class="e-back-btn" ${click("goBack()")}>${IC.back}<span>返回</span></button>
+          <span class="e-page-title">设置</span>
+        </div>
+        <div class="e-scroll">
+          <div class="e-list">
+            <button class="e-set-row" ${click("openConfirmExitElder()")}>
+              <div>
+                <span class="e-set-label">长辈模式</span>
+                <span class="e-set-desc">大字、大按钮、能语音朗读</span>
+              </div>
+              <div class="e-switch on"></div>
+            </button>
+            <button class="e-set-row" ${click("openChoiceModal('wait')")}>
+              <div>
+                <span class="e-set-label">等车提前叫我</span>
+                <span class="e-set-desc">车快进站时响铃震动</span>
+              </div>
+              <span class="e-set-val">${st.waitRule} ›</span>
+            </button>
+            <button class="e-set-row" ${click("openChoiceModal('alight')")}>
+              <div>
+                <span class="e-set-label">下车提前叫我</span>
+                <span class="e-set-desc">坐车快到站防坐过站</span>
+              </div>
+              <span class="e-set-val">${st.alightRule} ›</span>
+            </button>
+            <button class="e-set-row" ${click("toggleSetting('autoSpeak')")}>
+              <div>
+                <span class="e-set-label">车快到自动朗读</span>
+                <span class="e-set-desc">响铃的同时念出几路车到了</span>
+              </div>
+              <div class="e-switch ${st.autoSpeak ? 'on' : ''}"></div>
+            </button>
+            <button class="e-set-row" ${click("openTransitCodeModal()")}>
+              <div>
+                <span class="e-set-label">默认乘车码</span>
+                <span class="e-set-desc">点底栏直接打开刷码</span>
+              </div>
+              <span class="e-set-val">${st.transitCode} ›</span>
+            </button>
+            <button class="e-set-row" ${click("openChoiceModal('source')")}>
+              <div>
+                <span class="e-set-label">公交数据来源</span>
+                <span class="e-set-desc">查不到车时可切换</span>
+              </div>
+              <span class="e-set-val">${st.source} ›</span>
+            </button>
+            <button class="e-set-row" ${click("toggleSetting('lockScreen')")}>
+              <div>
+                <span class="e-set-label">锁屏显示提醒</span>
+                <span class="e-set-desc">不解锁也能看还有几站</span>
+              </div>
+              <div class="e-switch ${st.lockScreen ? 'on' : ''}"></div>
+            </button>
+            <button class="e-set-row" ${click("openAboutModal()")}>
+              <div>
+                <span class="e-set-label">关于候车点</span>
+                <span class="e-set-desc">版本 1.0.3 · 检查新版本</span>
+              </div>
+              <span class="e-set-val">查看 ›</span>
+            </button>
+          </div>
+        </div>
+        ${qrDock}`;
+    }
+
+    return '';
+  }
+
+  /* ==================== 弹窗渲染（常驻「知道了」/ 单选 / 乘车码 / 语音） ==================== */
+  function renderModalHtml() {
+    const m = app.modal;
+    if (!m) return '';
+    if (m.type === 'info') {
+      return `<div class="e-scrim open" onclick="closeModal()">
+        <div class="e-dialog" onclick="event.stopPropagation()">
+          <h3>${m.title}</h3>
+          <p>${m.body}</p>
+          <button class="e-btn xl go" style="width:100%;" onclick="closeModal()">知道了</button>
+        </div>
+      </div>`;
+    }
+    if (m.type === 'confirm_exit') {
+      return `<div class="e-scrim open" onclick="closeModal()">
+        <div class="e-dialog" onclick="event.stopPropagation()">
+          <h3>切回标准版？</h3>
+          <p>字号和按钮会恢复成标准大小，您收藏的常用车和设置都会完整保留。</p>
+          <button class="e-btn xl go" style="width:100%;margin-bottom:10px;" onclick="closeModal()">继续用长辈模式</button>
+          <button class="e-btn outline" style="width:100%;" onclick="closeModal(); openInfoModal('已演示切换', '正式版 App 中点击这里会切回标准版并回到首页。')">确认切回标准版</button>
+        </div>
+      </div>`;
+    }
+    if (m.type === 'confirm_alight_done') {
+      return `<div class="e-scrim open" onclick="closeModal()">
+        <div class="e-dialog" onclick="event.stopPropagation()">
+          <h3>确定已经下车了吗？</h3>
+          <p>结束本次下车提醒，回到首页。</p>
+          <button class="e-btn xl rail" style="width:100%;margin-bottom:10px;" onclick="finishTrip()">确认已下车</button>
+          <button class="e-btn outline" style="width:100%;" onclick="closeModal()">还没到，继续提醒</button>
+        </div>
+      </div>`;
+    }
+    if (m.type === 'transit_code') {
+      const opts = ['支付宝', '云闪付', '每次询问'];
+      return `<div class="e-scrim open sheet" onclick="closeModal()">
+        <div class="e-dialog" onclick="event.stopPropagation()">
+          <h3>出示乘车码</h3>
+          <p>选您平时刷卡坐车用的软件：</p>
+          <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:12px;">
+            ${opts.map(o => `
+              <button class="e-btn xl ${app.transitCode === o ? 'go' : 'outline'}" style="width:100%;flex:none;" onclick="pickTransitCode('${o}')">
+                ${app.transitCode === o ? IC.check : ''}<span>${o === '每次询问' ? '每次都让我选' : o + '乘车码'}</span>
+              </button>`).join('')}
+          </div>
+          <button class="e-btn outline" style="width:100%;" onclick="closeModal()">关闭</button>
+        </div>
+      </div>`;
+    }
+    if (m.type === 'choice') {
+      return `<div class="e-scrim open sheet" onclick="closeModal()">
+        <div class="e-dialog" onclick="event.stopPropagation()">
+          <h3>${m.title}</h3>
+          <div style="display:flex;flex-direction:column;gap:10px;margin:14px 0;">
+            ${m.options.map(o => `
+              <button class="e-btn xl ${m.current === o ? 'go' : 'outline'}" style="width:100%;flex:none;" onclick="applyChoice('${m.key}','${o}')">
+                ${m.current === o ? IC.check : ''}<span>${o}</span>
+              </button>`).join('')}
+          </div>
+          <button class="e-btn outline" style="width:100%;" onclick="closeModal()">取消</button>
+        </div>
+      </div>`;
+    }
+    if (m.type === 'voice') {
+      return `<div class="e-scrim open sheet" onclick="closeModal()">
+        <div class="e-dialog" style="text-align:center;" onclick="event.stopPropagation()">
+          <h3>请对着手机说话…</h3>
+          <p>比如直接说：「<b>16路</b>」或「<b>羊楼司天桥</b>」</p>
+          <button class="e-btn xl go" style="width:100%;margin-bottom:10px;" onclick="simulateVoiceResult('16')">模拟说出「16路」</button>
+          <button class="e-btn outline" style="width:100%;" onclick="closeModal()">取消</button>
+        </div>
+      </div>`;
+    }
+    if (m.type === 'about') {
+      return `<div class="e-scrim open" onclick="closeModal()">
+        <div class="e-dialog" style="text-align:center;" onclick="event.stopPropagation()">
+          <div style="width:68px;height:68px;border-radius:18px;background:var(--go);color:var(--go-on);display:inline-flex;align-items:center;justify-content:center;font-size:32px;font-weight:900;margin-bottom:10px;">候</div>
+          <h3>候车点 · 长辈模式</h3>
+          <p>版本 1.0.3<br/>实时公交查询 · 候车与下车提醒</p>
+          <button class="e-btn xl go" style="width:100%;margin-bottom:10px;" onclick="openInfoModal('已是最新版本', '当前候车点 1.0.3 已经是最新的了。')">检查新版本</button>
+          <button class="e-btn outline" style="width:100%;" onclick="closeModal()">关闭</button>
+        </div>
+      </div>`;
+    }
+    return '';
+  }
+
+  /* ==================== 渲染控制与页面流转 ==================== */
+  function renderSidebar() {
+    const nav = document.getElementById('pageNavList');
+    nav.innerHTML = PAGES.map(p => `
+      <button class="page-nav-btn ${app.page === p.id ? 'active' : ''}" onclick="jumpToPage('${p.id}')">
+        <div>
+          <span class="pn-name">${p.name}</span>
+          <span class="pn-sub">${p.sub}</span>
+        </div>
+        <span class="pn-tag">${p.tag}</span>
+      </button>`).join('');
+    const cur = PAGES.find(p => p.id === app.page);
+    document.getElementById('currentPageNote').textContent = cur ? cur.note : '';
+  }
+
+  function renderLive() {
+    const phone = document.getElementById('livePhone');
+    phone.dataset.theme = app.theme;
+    phone.innerHTML = renderPhoneHtml(app.page, app, false) + renderModalHtml();
+    renderSidebar();
+  }
+
+  function renderGallery() {
+    const grid = document.getElementById('galleryGrid');
+    grid.innerHTML = PAGES.map(p => {
+      const sampleState = {
+        ...app,
+        trackingPhase: p.id === 'line_onboard' ? 'onboard' : (p.id === 'home' ? 'idle' : app.trackingPhase),
+        stopPickerMode: p.id === 'stop_picker' ? 'board' : app.stopPickerMode
+      };
+      return `
+        <div class="gallery-item">
+          <div class="phone gallery-phone" data-theme="${app.theme}">
+            ${renderPhoneHtml(p.id, sampleState, true)}
+          </div>
+          <div class="gallery-caption">
+            <div>
+              <b>${p.name}</b>
+              <span>${p.sub}</span>
+            </div>
+            <button class="gallery-open-btn" onclick="openFromGallery('${p.id}')">交互体验 ›</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function setStudioView(v) {
+    app.view = v;
+    document.getElementById('viewInteractiveBtn').classList.toggle('active', v === 'interactive');
+    document.getElementById('viewGalleryBtn').classList.toggle('active', v === 'gallery');
+    document.getElementById('interactiveView').style.display = v === 'interactive' ? 'grid' : 'none';
+    document.getElementById('galleryView').classList.toggle('open', v === 'gallery');
+    if (v === 'gallery') renderGallery(); else renderLive();
+  }
+
+  function openFromGallery(pageId) {
+    app.page = pageId;
+    app.stack = pageId === 'home' ? ['home'] : ['home', pageId];
+    setStudioView('interactive');
+  }
+
+  function jumpToPage(pageId) {
+    app.modal = null;
+    app.page = pageId;
+    app.stack = pageId === 'home' ? ['home'] : ['home', pageId];
+    if (pageId === 'line_onboard') app.trackingPhase = 'onboard';
+    renderLive();
+  }
+
+  function goTo(pageId) {
+    app.modal = null;
+    if (app.stack[app.stack.length - 1] !== pageId) app.stack.push(pageId);
+    app.page = pageId;
+    renderLive();
+  }
+
+  function goBack() {
+    app.modal = null;
+    if (app.stack.length > 1) app.stack.pop();
+    app.page = app.stack[app.stack.length - 1] || 'home';
+    renderLive();
+  }
+
+  function startWaitingFlow() {
+    app.trackingPhase = 'waiting';
+    goTo('line_wait');
+    openInfoModal('已开启等车提醒', `16路${app.waitRule}到 ${STOPS_16.find(s=>s.order===app.boardOrder).name} 时，手机会大声响铃和震动叫您。`);
+  }
+
+  function toggleWaitingFlow() {
+    if (app.trackingPhase === 'waiting') {
+      app.trackingPhase = 'idle';
+      renderLive();
+      openInfoModal('已取消等车提醒', '不再提醒这班 16路。');
+    } else {
+      startWaitingFlow();
+    }
+  }
+
+  function startOnBoardFlow() {
+    app.trackingPhase = 'onboard';
+    goTo('line_onboard');
+  }
+
+  function confirmFinishTrip() {
+    app.modal = { type: 'confirm_alight_done' };
+    renderLive();
+  }
+
+  function finishTrip() {
+    app.trackingPhase = 'idle';
+    app.modal = null;
+    app.stack = ['home'];
+    app.page = 'home';
+    renderLive();
+  }
+
+  function openStopPicker(mode) {
+    app.stopPickerMode = mode;
+    goTo('stop_picker');
+  }
+
+  function pickStopOrder(order, mode, popBack = false) {
+    if (mode === 'alight') app.alightOrder = order; else app.boardOrder = order;
+    if (popBack) goBack(); else renderLive();
+  }
+
+  function swapDir16() {
+    app.dir16 = app.dir16 === 0 ? 1 : 0;
+    renderLive();
+  }
+
+  function toggleFav16() {
+    app.isFav16 = !app.isFav16;
+    renderLive();
+  }
+
+  function setAlightRule(r) {
+    app.alightRule = r;
+    renderLive();
+  }
+
+  function pickCity(c) {
+    app.city = c;
+    app.stack = ['home'];
+    app.page = 'home';
+    renderLive();
+  }
+
+  function updateSearchQuery(q) {
+    app.searchQuery = q;
+    renderLive();
+  }
+
+  function toggleSetting(k) {
+    app[k] = !app[k];
+    renderLive();
+  }
+
+  function openInfoModal(title, body) {
+    app.modal = { type: 'info', title, body };
+    renderLive();
+  }
+  function openConfirmExitElder() { app.modal = { type: 'confirm_exit' }; renderLive(); }
+  function openTransitCodeModal() { app.modal = { type: 'transit_code' }; renderLive(); }
+  function openVoiceModal() { app.modal = { type: 'voice' }; renderLive(); }
+  function openAboutModal() { app.modal = { type: 'about' }; renderLive(); }
+  function closeModal() { app.modal = null; renderLive(); }
+
+  function pickTransitCode(o) {
+    app.transitCode = o;
+    app.modal = null;
+    renderLive();
+    if (o !== '每次询问') openInfoModal(`正在打开${o}乘车码`, '正式版 App 中会直接唤起对应乘车码页面刷码上车。');
+  }
+
+  function openChoiceModal(key) {
+    if (key === 'wait') {
+      app.modal = { type: 'choice', key, title: '等车提前多久叫我？', current: app.waitRule, options: ['提前 1 分钟', '提前 2 分钟', '提前 3 分钟', '提前 1 站', '提前 2 站'] };
+    } else if (key === 'alight') {
+      app.modal = { type: 'choice', key, title: '下车提前多久叫我？', current: app.alightRule, options: ['提前 1 站', '提前 2 站', '提前 1 分钟', '提前 2 分钟'] };
+    } else if (key === 'source') {
+      app.modal = { type: 'choice', key, title: '选择公交数据来源', current: app.source, options: ['公交e出行', '车来了', '掌上公交'] };
+    }
+    renderLive();
+  }
+
+  function applyChoice(key, val) {
+    if (key === 'wait') app.waitRule = val;
+    if (key === 'alight') app.alightRule = val;
+    if (key === 'source') app.source = val;
+    app.modal = null;
+    renderLive();
+  }
+
+  function simulateVoiceResult(text) {
+    app.searchQuery = text;
+    app.modal = null;
+    goTo('search');
+  }
+
+  function toggleTheme() {
+    app.theme = app.theme === 'dark' ? 'light' : 'dark';
+    document.getElementById('themeBtn').classList.toggle('active', app.theme === 'dark');
+    if (app.view === 'gallery') renderGallery(); else renderLive();
+  }
+
+  function toggleFontScale() {
+    app.largeScale = !app.largeScale;
+    document.documentElement.style.setProperty('--font-scale', app.largeScale ? '1.15' : '1');
+    document.getElementById('scaleBtn').classList.toggle('active', app.largeScale);
+  }
+
+  renderLive();
+</script>
+</body>
+</html>

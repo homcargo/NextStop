@@ -1,0 +1,4176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>追客 Trackr · 通勤交互与全数据前端重构方案（验收原型 v4.2）</title>
+<style>
+/* ==========================================================================
+   DESIGN SYSTEM TOKENS — 「站牌仪表台 · Transit Platform Instrument」
+   Semantic color encodes commute phase:
+     Signal Emerald (#006B54) = Waiting / Boarding Reservation
+     Enamel Cobalt  (#1C4D8C) = On-Board / Alighting Reservation
+     Signal Vermilion (#D84315) = Imminent Arrival / Pre-Alighting Vibration Alert
+   ========================================================================== */
+:root {
+  --studio-bg: #E6E8E2;
+  --studio-surface: #F7F8F5;
+  --studio-border: #CDD2CA;
+
+  --paper: #F2F3EE;
+  --surface: #FFFFFF;
+  --surface-sub: #EAECE6;
+  --ink: #12171A;
+  --ink-2: #4A555C;
+  --ink-3: #78848C;
+  --rule: #DCE0D8;
+
+  --signal: #006B54;
+  --signal-bright: #008A6B;
+  --signal-tint: #DFF2EC;
+  --signal-ink: #004637;
+
+  --rail: #1C4D8C;
+  --rail-tint: #E1ECFA;
+  --rail-ink: #0F3161;
+
+  --alert: #D84315;
+  --alert-tint: #FDEAE3;
+  --alert-ink: #8E2506;
+
+  --amber: #A86400;
+  --amber-tint: #FDF2DA;
+
+  --ev-plate-bg: #E5F6EB;
+  --ev-plate-border: #6BC28F;
+  --ev-plate-ink: #0E5831;
+
+  --std-plate-bg: #EEF1F4;
+  --std-plate-border: #C4CDD4;
+
+  --font-ui: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-num: "DIN Alternate", "Bahnschrift", "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+
+  --r-dock: 18px;
+  --r-panel: 14px;
+  --r-pill: 999px;
+  --r-plate: 6px;
+}
+
+html.dark {
+  --studio-bg: #0A0D0F;
+  --studio-surface: #12171A;
+  --studio-border: #242E34;
+
+  --paper: #0E1316;
+  --surface: #161D21;
+  --surface-sub: #1F282E;
+  --ink: #EAF0F2;
+  --ink-2: #9AA7B0;
+  --ink-3: #687680;
+  --rule: #253037;
+
+  --signal: #2BD4A3;
+  --signal-bright: #43E5B6;
+  --signal-tint: #0E3129;
+  --signal-ink: #A7F3DC;
+
+  --rail: #68A8FF;
+  --rail-tint: #132A4A;
+  --rail-ink: #C5DFFF;
+
+  --alert: #FF7043;
+  --alert-tint: #3D1C12;
+  --alert-ink: #FFC4B0;
+
+  --amber: #FFB74D;
+  --amber-tint: #38270A;
+
+  --ev-plate-bg: #113022;
+  --ev-plate-border: #2B7A54;
+  --ev-plate-ink: #8CE8B7;
+
+  --std-plate-bg: #1E272D;
+  --std-plate-border: #33414A;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: var(--font-ui);
+  background: var(--studio-bg);
+  color: var(--ink);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: none; background: transparent; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+
+/* ==========================================================================
+   WORKBENCH SHELL
+   ========================================================================== */
+.topbar {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 14px 24px 0;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.brand-lockup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.brand-lockup h1 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.brand-lockup p {
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.studio-btn {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 8px;
+  border: 1px solid var(--studio-border);
+  background: var(--studio-surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.studio-btn:hover { border-color: var(--signal); }
+
+.workbench {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 16px 24px 32px;
+  display: grid;
+  grid-template-columns: 300px 406px minmax(320px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.panel-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.studio-card {
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-border);
+  border-radius: 14px;
+  padding: 16px;
+}
+.studio-card h2 {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.studio-card .hint {
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-bottom: 12px;
+}
+
+.scenario-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.scenario-btn {
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  transition: border-color .15s, background .15s;
+}
+.scenario-btn:hover { border-color: var(--signal); }
+.scenario-btn.active {
+  border-color: var(--signal);
+  background: var(--signal-tint);
+}
+.scenario-btn strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.scenario-btn span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+
+/* Lockscreen / Focus Notification Mirror */
+.lockscreen-mirror {
+  background: #141A1E;
+  color: #F2F5F7;
+  border-radius: 16px;
+  padding: 14px;
+  border: 1px solid #2A353C;
+  transition: transform .12s;
+}
+.lockscreen-mirror.vibrating {
+  animation: haptic-shake 0.45s cubic-bezier(.36,.07,.19,.97) 3;
+  border-color: #FF7043;
+  box-shadow: 0 0 0 3px rgba(255, 112, 67, 0.25);
+}
+@keyframes haptic-shake {
+  10%, 90% { transform: translateX(-2px); }
+  20%, 80% { transform: translateX(3px); }
+  30%, 50%, 70% { transform: translateX(-4px); }
+  40%, 60% { transform: translateX(4px); }
+}
+.ls-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: #9FB0BA;
+  margin-bottom: 8px;
+}
+.ls-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.ls-pill.wait { background: rgba(43, 212, 163, 0.18); color: #5CE6BE; }
+.ls-pill.ride { background: rgba(104, 168, 255, 0.2); color: #8FC0FF; }
+.ls-pill.buzz { background: rgba(255, 112, 67, 0.24); color: #FF9C7B; }
+.ls-title { font-size: 15px; font-weight: 700; margin-bottom: 3px; }
+.ls-sub { font-size: 12px; color: #BAC7D0; margin-bottom: 10px; }
+.ls-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #27323A;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.ls-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #2BD4A3;
+  transition: width .4s ease, background .2s ease;
+}
+.ls-progress-fill.ride { background: #68A8FF; }
+.ls-progress-fill.buzz { background: #FF7043; }
+.ls-actions { display: flex; gap: 8px; }
+.ls-act {
+  flex: 1;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.1);
+  color: #F2F5F7;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ls-act.primary { background: #2BD4A3; color: #07221B; }
+.ls-act.primary.ride { background: #68A8FF; color: #091D38; }
+
+/* API Field Coverage Table */
+.coverage-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 10px;
+  background: var(--surface-sub);
+  padding: 3px;
+  border-radius: 8px;
+}
+.coverage-tab {
+  flex: 1;
+  height: 28px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.coverage-tab.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0,0,0,.08);
+}
+.field-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 400px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.field-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  font-size: 11.5px;
+}
+.field-row.lit {
+  border-color: var(--signal);
+  background: var(--signal-tint);
+}
+.field-key {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.field-val { color: var(--ink-2); }
+
+/* Flow guide card */
+.flow-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12px;
+}
+.flow-step {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+}
+.flow-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--signal-tint);
+  color: var(--signal-ink);
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-top: 1px;
+}
+.flow-step b { display: block; color: var(--ink); font-size: 12.5px; }
+.flow-step span { color: var(--ink-2); font-size: 11.5px; }
+
+/* ==========================================================================
+   PHONE DEVICE FRAME
+   ========================================================================== */
+.phone-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.phone-frame {
+  width: 390px;
+  height: 820px;
+  border-radius: 40px;
+  background: var(--paper);
+  border: 8px solid #181E22;
+  box-shadow: 0 22px 54px rgba(10, 18, 22, 0.22);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.phone-frame.vibrating {
+  animation: haptic-shake 0.45s cubic-bezier(.36,.07,.19,.97) 3;
+}
+
+.status-bar {
+  height: 36px;
+  padding: 0 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  flex: none;
+  background: var(--paper);
+  z-index: 5;
+}
+.status-bar .live-capsule {
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #fff;
+  background: var(--signal);
+  cursor: pointer;
+}
+.status-bar .live-capsule.ride { background: var(--rail); }
+.status-bar .live-capsule.buzz { background: var(--alert); }
+.status-bar .live-capsule.hidden { display: none; }
+.pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: blink 1.4s infinite;
+}
+@keyframes blink { 50% { opacity: 0.25; } }
+
+.app-viewport {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 128px;
+  scroll-behavior: smooth;
+}
+.app-viewport::-webkit-scrollbar { width: 4px; }
+.app-viewport::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 2px; }
+
+/* App top header: Left = City Picker ONLY, Right = 3-Source Switcher ONLY */
+.app-header {
+  padding: 6px 16px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.city-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.source-pill {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.source-pill:hover { border-color: var(--signal); }
+.source-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--signal);
+}
+.source-dot.cl { background: #1C4D8C; }
+.source-dot.mg { background: #A86400; }
+.source-dot.sb { background: #006B54; }
+
+/* Full-width Nearby Station Search Box on Home */
+.home-search-wrap {
+  margin: 0 16px 12px;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.home-search-icon {
+  position: absolute;
+  left: 13px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.home-search-input {
+  width: 100%;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  padding: 0 38px 0 38px;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.home-search-input::placeholder { color: var(--ink-3); }
+.home-search-input:focus { border-color: var(--signal); }
+.home-search-clear {
+  position: absolute;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--surface-sub);
+  color: var(--ink-2);
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+}
+
+/* Inline Line Search Box inside Stop Detail */
+.stop-filter-wrap {
+  margin: 0 16px 10px;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.stop-filter-input {
+  width: 100%;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1.5px solid var(--signal);
+  padding: 0 36px 0 36px;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.stop-filter-input::placeholder { color: var(--ink-3); }
+
+/* Notice ticker */
+.notice-strip {
+  margin: 0 16px 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--amber-tint);
+  color: var(--amber);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  width: calc(100% - 32px);
+}
+.notice-strip strong { font-weight: 700; flex: none; }
+.notice-strip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+
+/* ==========================================================================
+   COMMUTER INSTRUMENT DOCK
+   ========================================================================== */
+.commuter-dock {
+  margin: 0 16px 14px;
+  border-radius: var(--r-dock);
+  overflow: hidden;
+  background: var(--surface);
+  border: 1.5px solid var(--signal);
+  box-shadow: 0 8px 20px rgba(0, 107, 84, 0.12);
+}
+.commuter-dock.ride {
+  border-color: var(--rail);
+  box-shadow: 0 8px 20px rgba(28, 77, 140, 0.14);
+}
+.commuter-dock.buzz {
+  border-color: var(--alert);
+  box-shadow: 0 8px 24px rgba(216, 67, 21, 0.22);
+}
+.dock-band {
+  padding: 9px 14px;
+  background: var(--signal);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+}
+.commuter-dock.ride .dock-band { background: var(--rail); }
+.commuter-dock.buzz .dock-band { background: var(--alert); }
+html.dark .dock-band { color: #081C16; }
+html.dark .commuter-dock.ride .dock-band { color: #071933; }
+html.dark .commuter-dock.buzz .dock-band { color: #260A02; }
+
+.dock-body { padding: 13px 14px 12px; }
+.dock-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+.dock-eta-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.dock-eta-num {
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--signal);
+  white-space: nowrap;
+}
+.dock-eta-num.text-mode {
+  font-size: 24px;
+  letter-spacing: -0.01em;
+}
+.commuter-dock.ride .dock-eta-num { color: var(--rail); }
+.commuter-dock.buzz .dock-eta-num { color: var(--alert); }
+.dock-eta-unit {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.dock-route-info { text-align: right; }
+.dock-route-title {
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.dock-route-sub {
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+
+.dock-telemetry {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+.tel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--surface-sub);
+  color: var(--ink);
+  font-weight: 500;
+}
+.tel-chip.alert-rule {
+  background: var(--alert-tint);
+  color: var(--alert-ink);
+  font-weight: 600;
+}
+
+.watch-mini-list {
+  margin-top: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.watch-mini-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface-sub);
+  font-size: 12px;
+  cursor: pointer;
+}
+.watch-mini-row.lead {
+  background: var(--signal-tint);
+  color: var(--signal-ink);
+  font-weight: 600;
+}
+
+.dock-actions {
+  margin-top: 11px;
+  display: flex;
+  gap: 8px;
+}
+.btn-primary {
+  flex: 1;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--signal);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.btn-primary.ride { background: var(--rail); }
+.btn-primary.alert { background: var(--alert); }
+html.dark .btn-primary { color: #061D17; }
+html.dark .btn-primary.ride { color: #071933; }
+html.dark .btn-primary.alert { color: #260A02; }
+
+.btn-secondary {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--surface-sub);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+/* ==========================================================================
+   LEDGER PANELS & SECTIONS
+   ========================================================================== */
+.section-head {
+  padding: 6px 18px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.section-head h3 {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.section-link {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--signal);
+}
+
+.group-chips {
+  display: flex;
+  gap: 6px;
+  padding: 0 16px 10px;
+  overflow-x: auto;
+}
+.group-chips::-webkit-scrollbar { display: none; }
+.g-chip {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.g-chip.active {
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+  font-weight: 600;
+}
+
+.ledger {
+  margin: 0 16px 14px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-panel);
+  overflow: hidden;
+}
+.ledger-row {
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  text-align: left;
+  transition: background .12s;
+}
+.ledger-row + .ledger-row { border-top: 1px solid var(--rule); }
+.ledger-row:hover { background: var(--surface-sub); }
+
+.route-badge {
+  min-width: 48px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: var(--rail);
+  color: #fff;
+  font-family: var(--font-num);
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+html.dark .route-badge { color: #081B36; }
+.route-badge.sm { min-width: 40px; height: 24px; font-size: 12px; border-radius: 6px; }
+.route-badge.signal { background: var(--signal); }
+html.dark .route-badge.signal { color: #071E18; }
+
+.plate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: var(--r-plate);
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--std-plate-bg);
+  border: 1px solid var(--std-plate-border);
+  color: var(--ink);
+}
+.plate-pill.ev {
+  background: var(--ev-plate-bg);
+  border-color: var(--ev-plate-border);
+  color: var(--ev-plate-ink);
+}
+
+.row-main { flex: 1; min-width: 0; }
+.row-title {
+  font-size: 14.5px;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row-sub {
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.mini-tag {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-sub);
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.mini-tag.metro { background: #EDE7F6; color: #512DA8; }
+html.dark .mini-tag.metro { background: #2D2047; color: #CEB8FF; }
+.mini-tag.note { background: var(--amber-tint); color: var(--amber); }
+.mini-tag.ac { background: var(--rail-tint); color: var(--rail-ink); }
+
+/* Vertical Departure-Board Nearby Station Panels on Home */
+.nearby-stops-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 16px 14px;
+}
+.station-board {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-panel);
+  overflow: hidden;
+}
+.station-board-head {
+  padding: 10px 14px 9px;
+  background: var(--surface-sub);
+  border-bottom: 1px solid var(--rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.station-board-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  min-width: 0;
+}
+.station-board-meta {
+  font-size: 11px;
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+.station-line-list {
+  display: flex;
+  flex-direction: column;
+}
+.station-line-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  cursor: pointer;
+  transition: background .14s;
+}
+.station-line-row:hover {
+  background: var(--surface-sub);
+}
+.station-line-row + .station-line-row {
+  border-top: 1px solid var(--rule);
+}
+.station-line-row.reserved {
+  background: var(--signal-tint);
+}
+.station-line-row.reserved:hover {
+  background: var(--signal-tint);
+}
+.slr-info {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+.slr-dir {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slr-sub {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slr-eta {
+  text-align: right;
+  flex: none;
+  min-width: 46px;
+  cursor: pointer;
+}
+.slr-eta-main {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.slr-eta-main.go { color: var(--signal); }
+.slr-eta-main.mute { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.slr-eta-main small { font-size: 11px; font-weight: 600; margin-left: 1px; }
+.slr-eta-sub {
+  font-size: 10.5px;
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+.slr-reserve-btn {
+  height: 30px;
+  min-width: 60px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--surface-sub);
+  border: 1px solid var(--rule);
+  color: var(--signal);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex: none;
+  transition: background .14s, color .14s, border-color .14s;
+}
+.slr-reserve-btn:hover {
+  border-color: var(--signal);
+  background: var(--signal-tint);
+}
+.slr-reserve-btn.reserved {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 107, 84, 0.22);
+}
+html.dark .slr-reserve-btn.reserved { color: #061D17; }
+
+.tag-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+}
+.tag-edit-row + .tag-edit-row { border-top: 1px solid var(--rule); }
+.tag-edit-input {
+  flex: 1;
+  height: 32px;
+  border-radius: 7px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 0 9px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.g-chip.add-tag {
+  border-style: dashed;
+  color: var(--signal);
+  border-color: var(--signal);
+}
+
+.eta-col { text-align: right; flex: none; }
+.eta-big {
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.eta-big.go { color: var(--signal); }
+.eta-big.mute { color: var(--ink-3); font-size: 13px; font-weight: 600; }
+.eta-big small { font-size: 11.5px; font-weight: 600; margin-left: 1px; }
+.eta-sub { font-size: 11px; color: var(--ink-2); margin-top: 2px; }
+
+.crowd-gauge {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 11px;
+  vertical-align: middle;
+}
+.crowd-gauge i {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--rule);
+  display: block;
+}
+.crowd-gauge i:nth-child(1) { height: 5px; }
+.crowd-gauge i:nth-child(2) { height: 8px; }
+.crowd-gauge i:nth-child(3) { height: 11px; }
+.crowd-gauge.lvl-0 i:nth-child(1) { background: var(--signal); }
+.crowd-gauge.lvl-1 i:nth-child(1), .crowd-gauge.lvl-1 i:nth-child(2) { background: var(--amber); }
+.crowd-gauge.lvl-2 i { background: var(--alert); }
+
+/* ==========================================================================
+   STOP DETAIL & LINE DETAIL
+   ========================================================================== */
+.sub-nav {
+  padding: 6px 12px 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  flex: none;
+}
+.icon-btn:hover { background: var(--surface-sub); }
+.sub-nav-title { flex: 1; min-width: 0; }
+.sub-nav-title h2 {
+  font-size: 17px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sub-nav-title p { font-size: 11.5px; color: var(--ink-2); }
+
+.platform-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 16px 10px;
+}
+.plat-tab {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  text-align: left;
+}
+.plat-tab.active {
+  border-color: var(--signal);
+  background: var(--signal-tint);
+}
+.plat-tab b { display: block; font-size: 12.5px; color: var(--ink); }
+.plat-tab span { display: block; font-size: 11px; color: var(--ink-2); margin-top: 1px; }
+
+.watch-check {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1.5px solid var(--ink-3);
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: #fff;
+}
+.watch-check.checked {
+  background: var(--signal);
+  border-color: var(--signal);
+}
+html.dark .watch-check.checked { color: #061D17; }
+
+.alert-rule-strip {
+  margin: 0 16px 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+}
+.alert-rule-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  margin-bottom: 7px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.rule-pills { display: flex; gap: 6px; }
+.rule-pill {
+  flex: 1;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--surface-sub);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.rule-pill.active { background: var(--signal); color: #fff; }
+.rule-pill.active.ride { background: var(--rail); }
+html.dark .rule-pill.active { color: #061D17; }
+html.dark .rule-pill.active.ride { color: #071933; }
+
+.line-banner {
+  margin: 0 16px 10px;
+  padding: 14px;
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+}
+.line-dir-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.line-endpoints {
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.swap-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--surface-sub);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.line-meta-grid {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.meta-cell span { display: block; font-size: 11px; color: var(--ink-3); }
+.meta-cell strong { display: block; font-size: 13px; font-weight: 700; margin-top: 1px; }
+.meta-cell.clickable { cursor: pointer; }
+.meta-cell.clickable strong { color: var(--signal); }
+
+.line-arrival-card {
+  margin: 0 16px 10px;
+  padding: 13px 14px;
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+}
+.line-arrival-card.ride-mode {
+  border-color: var(--rail);
+  background: var(--rail-tint);
+}
+.lac-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+}
+.lac-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lac-eta {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--signal);
+  white-space: nowrap;
+}
+.lac-eta.text-mode { font-size: 24px; }
+.line-arrival-card.ride-mode .lac-eta { color: var(--rail); }
+.lac-eta small { font-size: 14px; font-weight: 700; margin-left: 3px; }
+.lac-secondary { text-align: right; font-size: 12px; color: var(--ink-2); }
+.lac-secondary b { display: block; color: var(--ink); font-size: 13px; }
+
+.seg-switch {
+  margin: 0 16px 10px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-sub);
+  display: flex;
+  gap: 3px;
+}
+.seg-btn {
+  flex: 1;
+  height: 32px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.seg-btn.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0,0,0,.08);
+}
+
+/* Vertical Schematic Route Rail */
+.rail-ledger {
+  margin: 0 16px 14px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-panel);
+  padding: 6px 0;
+}
+.rail-stop {
+  display: grid;
+  grid-template-columns: 32px 24px 1fr auto;
+  align-items: center;
+  min-height: 46px;
+  padding: 4px 12px 4px 10px;
+  position: relative;
+  cursor: pointer;
+}
+.rail-stop:hover { background: var(--surface-sub); }
+.rail-stop.target-wait { background: var(--signal-tint); }
+.rail-stop.target-alight { background: var(--rail-tint); }
+.rail-ord {
+  font-family: var(--font-num);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  text-align: center;
+}
+.rail-ord small { display: block; font-size: 9px; font-weight: 500; opacity: 0.7; }
+.rail-spine {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.rail-spine::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--rail);
+  opacity: 0.35;
+}
+.rail-stop.first .rail-spine::before { top: 50%; }
+.rail-stop.last .rail-spine::before { bottom: 50%; }
+.rail-stop.active-seg .rail-spine::before { opacity: 1; background: var(--signal); }
+.rail-stop.ride-seg .rail-spine::before { opacity: 1; background: var(--rail); }
+
+.rail-node {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2.5px solid var(--rail);
+  z-index: 2;
+}
+.rail-stop.target-wait .rail-node {
+  width: 14px;
+  height: 14px;
+  border-width: 3.5px;
+  border-color: var(--signal);
+}
+.rail-stop.target-alight .rail-node {
+  width: 14px;
+  height: 14px;
+  border-width: 3.5px;
+  border-color: var(--rail);
+  background: var(--rail);
+}
+.rail-stop-info { padding: 2px 6px; min-width: 0; }
+.rail-stop-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.rail-stop-sub { font-size: 11px; color: var(--ink-3); margin-top: 1px; }
+.role-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: #fff;
+  background: var(--signal);
+}
+.role-tag.alight { background: var(--rail); }
+html.dark .role-tag { color: #061D17; }
+html.dark .role-tag.alight { color: #071933; }
+
+.bus-chip-on-rail {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.bus-chip-on-rail.locked { background: var(--rail); color: #fff; }
+.bus-chip-on-rail.arrived { background: var(--signal); color: #fff; }
+html.dark .bus-chip-on-rail.locked { color: #071933; }
+html.dark .bus-chip-on-rail.arrived { color: #061D17; }
+
+.rail-between-bus {
+  margin: 0 12px 2px 58px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--surface-sub);
+  border-left: 3px solid var(--signal);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.rail-between-bus > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rail-between-bus > span:last-child { flex: none; white-space: nowrap; }
+.rail-between-bus.locked { background: var(--rail-tint); border-left-color: var(--rail); }
+
+.track-canvas-wrap {
+  margin: 0 16px 14px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-panel);
+  padding: 12px;
+}
+.track-svg {
+  width: 100%;
+  height: 290px;
+  background: var(--paper);
+  border-radius: 10px;
+  display: block;
+}
+.track-legend {
+  margin-top: 8px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+/* ==========================================================================
+   BOTTOM CHROME & SHEETS
+   ========================================================================== */
+.phone-bottom-nav {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 66px;
+  background: var(--surface);
+  border-top: 1px solid var(--rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  z-index: 8;
+}
+.nav-tab {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.nav-tab.active { color: var(--signal); }
+.nav-tab-icon {
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+}
+.nav-tab.active .nav-tab-icon { background: var(--signal-tint); }
+
+.phone-action-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 10px 14px 14px;
+  background: var(--surface);
+  border-top: 1px solid var(--rule);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  z-index: 9;
+}
+
+.transit-fab {
+  position: absolute;
+  right: 16px;
+  bottom: 78px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  z-index: 12;
+  transition: padding .18s ease, width .18s ease, opacity .18s ease;
+}
+.transit-fab.compact {
+  width: 44px;
+  padding: 0;
+}
+.transit-fab.compact .fab-label {
+  display: none;
+}
+
+.sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(12, 18, 22, 0.52);
+  z-index: 20;
+  display: none;
+  align-items: flex-end;
+}
+.sheet-backdrop.open { display: flex; }
+.sheet {
+  width: 100%;
+  max-height: 82%;
+  overflow-y: auto;
+  background: var(--surface);
+  border-radius: 22px 22px 0 0;
+  padding: 12px 16px 20px;
+  animation: sheet-up .18s ease-out;
+}
+@keyframes sheet-up {
+  from { transform: translateY(28px); opacity: 0.6; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.sheet-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--rule);
+  margin: 0 auto 12px;
+}
+.sheet-title {
+  font-size: 16px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.kv-box { padding: 9px 10px; border-radius: 10px; background: var(--surface-sub); }
+.kv-box span { display: block; font-size: 11px; color: var(--ink-2); }
+.kv-box strong { display: block; font-size: 14px; font-weight: 700; margin-top: 2px; }
+
+.tt-matrix {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+.tt-cell {
+  height: 30px;
+  border-radius: 6px;
+  background: var(--surface-sub);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-num);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.tt-cell.next { background: var(--signal); color: #fff; font-weight: 700; }
+html.dark .tt-cell.next { color: #061D17; }
+
+/* Form fields inside New Commute Route Sheet */
+.form-group { margin-bottom: 10px; }
+.form-label { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); margin-bottom: 5px; }
+.form-input, .form-select {
+  width: 100%;
+  height: 38px;
+  border-radius: 9px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 0 11px;
+  font-size: 13px;
+}
+.leg-editor {
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--surface-sub);
+  margin-bottom: 8px;
+}
+.leg-editor-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.leg-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-sub);
+  padding: 3px;
+  border-radius: 8px;
+}
+.stepper button {
+  width: 28px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--surface);
+  font-weight: 700;
+  font-size: 15px;
+}
+.stepper span {
+  min-width: 36px;
+  text-align: center;
+  font-family: var(--font-num);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Vibration Alert Toast Overlay */
+.buzz-banner {
+  position: absolute;
+  top: 42px;
+  left: 14px;
+  right: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--alert);
+  color: #fff;
+  box-shadow: 0 12px 30px rgba(216, 67, 21, 0.38);
+  z-index: 30;
+  display: none;
+}
+.buzz-banner.open { display: block; animation: sheet-up .18s ease-out; }
+.buzz-banner h4 { font-size: 14px; font-weight: 700; margin-bottom: 3px; }
+.buzz-banner p { font-size: 12px; opacity: 0.94; }
+.buzz-banner-acts { margin-top: 9px; display: flex; gap: 8px; }
+.buzz-banner-acts button {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(255,255,255,0.22);
+  color: #fff;
+}
+.buzz-banner-acts button.solid { background: #fff; color: var(--alert); }
+
+@media (max-width: 1060px) {
+  .workbench { grid-template-columns: 406px 1fr; }
+  .left-col { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+}
+@media (max-width: 820px) {
+  .topbar { flex-wrap: wrap; padding: 12px 14px 0; }
+  .workbench { grid-template-columns: 1fr; padding: 12px 10px 28px; }
+  .left-col { grid-template-columns: 1fr; }
+  .phone-frame { width: 100%; max-width: 400px; height: 780px; border-width: 4px; border-radius: 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulse-dot, .lockscreen-mirror.vibrating, .phone-frame.vibrating { animation: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand-lockup">
+    <h1>追客 Trackr · v4.2 通勤重构验收原型</h1>
+    <p>首页附近站胶囊一键预约候车 → 上车锁车 → 下车前 N 分钟震动 · 常用通勤标签自由编辑</p>
+  </div>
+  <div class="topbar-actions">
+    <button class="studio-btn" id="btnToggleSim" onclick="toggleAutoTick()">实时模拟：运行中</button>
+    <button class="studio-btn" id="btnStepSim" onclick="stepSimulation(true)">推进一步 (+20秒)</button>
+    <button class="studio-btn" id="btnDark" onclick="toggleTheme()">深色夜间模式</button>
+  </div>
+</header>
+
+<main class="workbench">
+  <!-- LEFT COLUMN: Scenarios & Core Flow -->
+  <aside class="panel-col left-col">
+    <section class="studio-card">
+      <h2>日常通勤闭环验收场景</h2>
+      <p class="hint">已按最新思路升级：附近站胶囊直接一键预约（支持多线叠加）+ 常用通勤标签可增删改。</p>
+      <div class="scenario-list" id="scenarioList">
+        <button class="scenario-btn active" data-sc="home" onclick="loadScenario('home')">
+          <strong>1. 首页：附近站点纵向路线直达</strong>
+          <span>每站纵向展示途经路线与实时分钟，点任意一路直进线路详情页</span>
+        </button>
+        <button class="scenario-btn" data-sc="home_multi_reserve" onclick="loadScenario('home_multi_reserve')">
+          <strong>2. 多线候车预约中（一起等 1路 + 24路）</strong>
+          <span>顶部绿色中枢盯住最快来车，附近站同步标记「候车中」状态</span>
+        </button>
+        <button class="scenario-btn" data-sc="edit_tags" onclick="loadScenario('edit_tags')">
+          <strong>3. 编辑「常用通勤」自定义标签</strong>
+          <span>新增、重命名、删除通勤 Tag，并为常坐线路重新分配标签</span>
+        </button>
+        <button class="scenario-btn" data-sc="dual_arrive" onclick="loadScenario('dual_arrive')">
+          <strong>4. 双车同时进站 → 上车选车锁车</strong>
+          <span>点「我上车了」弹出「上了哪辆车？」确认真实车牌/自编号</span>
+        </button>
+        <button class="scenario-btn" data-sc="onboard_buzz" onclick="loadScenario('onboard_buzz')">
+          <strong>5. 乘车下车预约 → 提前 N 分钟震动</strong>
+          <span>按设置页的「下车前 X 分钟」触发震动横幅与锁屏焦点同步</span>
+        </button>
+        <button class="scenario-btn" data-sc="new_route" onclick="loadScenario('new_route')">
+          <strong>6. 通勤路线：新建多段换乘通勤</strong>
+          <span>打开「新建多段通勤路线」表单，支持添加多程与备选线路</span>
+        </button>
+        <button class="scenario-btn" data-sc="settings" onclick="loadScenario('settings')">
+          <strong>7. 设置页：附近站上限 & 下车前分钟</strong>
+          <span>纯净设置页，可调附近站上限、下车前预约分钟与三源切换</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="studio-card">
+      <h2>首页极速通勤逻辑</h2>
+      <div class="flow-steps">
+        <div class="flow-step">
+          <span class="flow-num">1</span>
+          <div><b>附近站点同步展示各路胶囊</b><span>每个站直接列出途经线路 + 实时分钟，点胶囊立刻预约（可多选）</span></div>
+        </div>
+        <div class="flow-step">
+          <span class="flow-num">2</span>
+          <div><b>常用通勤标签随心编辑</b><span>自定义「上班 / 回家 / 加班」等 Tag，一键筛选常坐线路</span></div>
+        </div>
+        <div class="flow-step">
+          <span class="flow-num">3</span>
+          <div><b>上车锁车 → 下车前 N 分钟震动</b><span>候车绿切乘车蓝，选下车站并按设定分钟震动提醒下车</span></div>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- CENTER STAGE: INTERACTIVE MOBILE APP -->
+  <section class="phone-stage">
+    <div class="phone-frame" id="phoneFrame">
+      <div class="status-bar">
+        <span class="num" id="clockText">17:50</span>
+        <button class="live-capsule hidden" id="liveCapsule" onclick="openCommuteFromCapsule()">
+          <span class="pulse-dot"></span>
+          <span id="liveCapsuleText">1路 · 2分钟</span>
+        </button>
+        <span class="num" style="font-size:11px;color:var(--ink-2)">5G · 88%</span>
+      </div>
+
+      <div class="buzz-banner" id="buzzBanner">
+        <h4 id="buzzTitle">下车震动提醒：还有 1 分钟到达 大唐世家</h4>
+        <p id="buzzDesc">请提前收拾随身物品，准备下车。</p>
+        <div class="buzz-banner-acts">
+          <button class="solid" id="buzzPrimaryAct" onclick="confirmBuzzAction()">我知道了</button>
+          <button onclick="dismissBuzz()">关闭</button>
+        </div>
+      </div>
+
+      <div class="app-viewport" id="appViewport"></div>
+
+      <!-- Fixed Bottom-Right Transit Code FAB (shrinks to icon when scrolling down) -->
+      <button class="transit-fab" id="transitFab" onclick="openSheet('transitCode')" title="快捷乘车码">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+          <rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 19h2v2h-2zM14 20h3M20 14v3"/>
+        </svg>
+        <span class="fab-label">乘车码</span>
+      </button>
+
+      <nav class="phone-bottom-nav" id="bottomNav">
+        <button class="nav-tab active" data-tab="home" onclick="switchTab('home')">
+          <span class="nav-tab-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="4" y="3" width="16" height="14" rx="3"/><path d="M4 11h16M8 17v3M16 17v3M8 14h.01M16 14h.01"/>
+            </svg>
+          </span>
+          <span>公交</span>
+        </button>
+        <button class="nav-tab" data-tab="routes" onclick="switchTab('routes')">
+          <span class="nav-tab-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h6a3 3 0 0 1 3 3v6"/>
+            </svg>
+          </span>
+          <span>通勤路线</span>
+        </button>
+        <button class="nav-tab" data-tab="more" onclick="switchTab('more')">
+          <span class="nav-tab-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>
+            </svg>
+          </span>
+          <span>设置</span>
+        </button>
+      </nav>
+
+      <div class="phone-action-bar" id="actionBar" style="display:none"></div>
+
+      <div class="sheet-backdrop" id="sheetBackdrop" onclick="if(event.target===this) closeSheet()">
+        <div class="sheet" id="sheetContent"></div>
+      </div>
+    </div>
+    <p style="font-size:12px;color:var(--ink-2)">提示：手机内支持真实搜附近站、进站搜线路、切城市、切三源、调附近站上限与新建多段路线</p>
+  </section>
+
+  <!-- RIGHT COLUMN: Lockscreen Mirror + API Field Coverage -->
+  <aside class="panel-col">
+    <section class="studio-card">
+      <h2>锁屏常驻 / 焦点通知同步预览</h2>
+      <p class="hint">实时镜像当前候车或下车预约进度，同步触发提前 N 分钟震动提醒。</p>
+      <div class="lockscreen-mirror" id="lockscreenMirror">
+        <div class="ls-head">
+          <span>追客 Trackr · 实时进程</span>
+          <span class="ls-pill wait" id="lsPill">待命中</span>
+        </div>
+        <div class="ls-title" id="lsTitle">尚未开启通勤预约</div>
+        <div class="ls-sub" id="lsSub">在首页选择附近站点并预约候车，锁屏焦点通知将实时同步。</div>
+        <div class="ls-progress-track">
+          <div class="ls-progress-fill" id="lsBar" style="width:0%"></div>
+        </div>
+        <div class="ls-actions" id="lsActions">
+          <button class="ls-act primary" onclick="loadScenario('home_multi_reserve')">一键胶囊预约</button>
+          <button class="ls-act" onclick="loadScenario('onboard_buzz')">试下车震动</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="studio-card">
+      <h2>三源全接口字段透出核验</h2>
+      <p class="hint">验收参考（不展示在 App 设置页内）：核对所有接口数据均已以自然语言呈现在业务页面中。</p>
+      <div class="coverage-tabs" id="coverageTabs">
+        <button class="coverage-tab active" data-src="SMARTBUS" onclick="switchCoverageTab('SMARTBUS')">公交e出行</button>
+        <button class="coverage-tab" data-src="CHELAILE" onclick="switchCoverageTab('CHELAILE')">车来了</button>
+        <button class="coverage-tab" data-src="MYGOLBS" onclick="switchCoverageTab('MYGOLBS')">掌上公交</button>
+      </div>
+      <div class="field-grid" id="fieldGrid"></div>
+    </section>
+  </aside>
+</main>
+
+<script>
+/* ==========================================================================
+   CITY & 3-SOURCE DATASETS (City & Data Source cleanly decoupled!)
+   ========================================================================== */
+const CITIES = [
+  { id: 'yueyang', name: '岳阳县', province: '湖南', defaultSource: 'SMARTBUS' },
+  { id: 'anqing', name: '安庆市', province: '安徽', defaultSource: 'SMARTBUS' },
+  { id: 'shenzhen', name: '深圳市', province: '广东', defaultSource: 'CHELAILE' },
+  { id: 'putian', name: '莆田市', province: '福建', defaultSource: 'MYGOLBS' }
+];
+
+const SOURCES = [
+  { id: 'SMARTBUS', name: '公交e出行', desc: '全国 153 城直连 · 多车实时位置、首末班票价、轨迹与公告', dot: 'sb' },
+  { id: 'CHELAILE', name: '车来了', desc: '一二线城市覆盖广 · 含车厢拥挤度、地铁换乘、今日与昨日时刻表', dot: 'cl' },
+  { id: 'MYGOLBS', name: '掌上公交', desc: '中小城市补全强 · 含响应式停靠、招手即停与站间实时估值', dot: 'mg' }
+];
+
+const INITIAL_CITY_DATA = {
+  yueyang: {
+    notices: [
+      { id: '1', title: '1路临时微调公告', content: '因荣家湾大道施工，1路早晚高峰期间「兴吴」站向前临时平移50米停靠，请乘客留意。', date: '2026-12-17 08:30' }
+    ],
+    stops: [
+      {
+        id: 'st_jiying', name: '集英学校', distanceMeters: 137,
+        platforms: [
+          { id: 'p0', title: '往 岳阳火车站 站台', desc: '路东站台 · 步行约 2 分钟', dir: 0 },
+          { id: 'p1', title: '往 城南汽车站 站台', desc: '路西站台 · 185m（过街）', dir: 1 }
+        ],
+        metroTransfers: [],
+        lineRefs: ['yy_1_0', 'yy_24_0', 'yy_32_0']
+      },
+      {
+        id: 'st_datang', name: '大唐世家', distanceMeters: 310,
+        platforms: [{ id: 'p0', title: '往 岳阳火车站 站台', desc: '310m · 步行约 4 分钟', dir: 0 }],
+        metroTransfers: [],
+        lineRefs: ['yy_1_0', 'yy_24_0']
+      },
+      {
+        id: 'st_xingwu', name: '兴吴', distanceMeters: 480,
+        platforms: [{ id: 'p0', title: '往 岳阳火车站 站台', desc: '480m · 步行约 6 分钟', dir: 0 }],
+        metroTransfers: [],
+        lineRefs: ['yy_1_0', 'yy_24_0', 'yy_32_0']
+      },
+      {
+        id: 'st_maojiahu', name: '毛家湖', distanceMeters: 620,
+        platforms: [{ id: 'p0', title: '往 岳阳火车站 站台', desc: '620m · 步行约 8 分钟', dir: 0 }],
+        metroTransfers: [],
+        lineRefs: ['yy_1_0']
+      },
+      {
+        id: 'st_matang', name: '麻塘派出所', distanceMeters: 840,
+        platforms: [{ id: 'p0', title: '往 岳阳火车站 站台', desc: '840m · 步行约 11 分钟', dir: 0 }],
+        metroTransfers: [],
+        lineRefs: ['yy_1_0', 'yy_24_0']
+      },
+      {
+        id: 'st_chengnan', name: '城南汽车站', distanceMeters: 1150,
+        platforms: [{ id: 'p0', title: '始发枢纽站台', desc: '1.15km · 始发站有座', dir: 0 }],
+        metroTransfers: [],
+        lineRefs: ['yy_1_0', 'yy_32_0']
+      }
+    ],
+    lines: {
+      yy_1_0: {
+        lineId: 'sb:414100:1:0:1路', lineCode: '1', name: '1路', direction: 0,
+        startStop: '城南汽车站', endStop: '岳阳火车站',
+        firstTime: '06:10', lastTime: '20:30', price: '2元', acPrice: '', airConfig: '',
+        operatingState: 'RUNNING', nextDepartureFromStart: '18:05',
+        depDesc: '约 8-12 分钟一班',
+        timetable: { next: '18:05', src: '始发站下一班', today: ['17:45','17:55','18:05','18:18','18:30','18:45','19:00','19:20','19:40','20:00','20:30'], yesterday: [], segments: [{ from:'06:10', to:'09:00', interval:8, tip:'早高峰加密' }, { from:'09:00', to:'17:00', interval:12, tip:'平峰间隔' }, { from:'17:00', to:'20:30', interval:10, tip:'晚高峰' }] },
+        stops: [
+          { order: 1, rawOrder: 1, name: '城南汽车站', lat: 29.138687, lng: 113.102307, staDis: 401 },
+          { order: 2, rawOrder: 2, name: '一中后门', lat: 29.140697, lng: 113.105727, staDis: 462 },
+          { order: 3, rawOrder: 12, name: '检察院', lat: 29.155563, lng: 113.097873, staDis: 868 },
+          { order: 4, rawOrder: 13, name: '兴吴', lat: 29.163337, lng: 113.098567, staDis: 975 },
+          { order: 5, rawOrder: 14, name: '集英学校', lat: 29.172027, lng: 113.099807, staDis: 613 },
+          { order: 6, rawOrder: 15, name: '大唐世家', lat: 29.177487, lng: 113.100627, staDis: 347 },
+          { order: 7, rawOrder: 16, name: '毛家湖', lat: 29.180577, lng: 113.101127, staDis: 918 },
+          { order: 8, rawOrder: 30, name: '麻塘派出所', lat: 29.245610, lng: 113.090752, staDis: 1240 },
+          { order: 9, rawOrder: 51, name: '南津古渡', lat: 29.357007, lng: 113.092628, staDis: 1120 },
+          { order: 10, rawOrder: 56, name: '岳阳火车站', lat: 29.378090, lng: 113.114217, staDis: 0 }
+        ],
+        buses: [
+          { busId: '37', plate: '湘F·03728D', isEv: true, order: 5, passedRaw: 13, progress: 0.72, isArrived: false, lx: 2, lat: 29.170777, lng: 113.099598, speed: 38.3, bearing: 5, ac: true, capacity: 0, etaSec: 115, clock: '17:51:40', sjSecAgo: 3 },
+          { busId: '38', plate: '38', isEv: false, order: 2, passedRaw: 1, progress: 0.35, isArrived: false, lx: 1, lat: 29.140260, lng: 113.103572, speed: 24.3, bearing: 82, ac: false, capacity: 1, etaSec: 460, clock: '17:57:40', sjSecAgo: 4 },
+          { busId: '36', plate: '36', isEv: false, order: 8, passedRaw: 30, progress: 1.0, isArrived: true, lx: 0, lat: 29.245610, lng: 113.090752, speed: 0.0, bearing: 356, ac: false, capacity: -1, etaSec: -1, clock: null, sjSecAgo: 2 },
+          { busId: '18', plate: '18', isEv: false, order: 9, passedRaw: 51, progress: 1.0, isArrived: true, lx: 0, lat: 29.357007, lng: 113.092628, speed: 0.0, bearing: 8, ac: false, capacity: -1, etaSec: -1, clock: null, sjSecAgo: 5 }
+        ],
+        trackPoints: [[34,258],[58,252],[95,246],[112,232],[104,205],[94,182],[108,162],[122,140],[146,120],[178,104],[216,86],[244,70],[272,56],[304,36]]
+      },
+      yy_24_0: {
+        lineId: 'sb:414100:24:0:24路', lineCode: '24', name: '24路', direction: 0,
+        startStop: '文白首末站', endStop: '岳阳火车站',
+        firstTime: '06:45', lastTime: '17:30', price: '2元', acPrice: '', airConfig: '',
+        operatingState: 'RUNNING', nextDepartureFromStart: '18:10',
+        depDesc: '城乡快线 · 与 1路 共线至岳阳火车站',
+        timetable: { next: '18:10', src: '始发站下一班', today: ['17:30','17:50','18:10'], yesterday: [], segments: [{ from:'06:45', to:'17:30', interval:20, tip:'定班发车' }] },
+        stops: [
+          { order: 1, rawOrder: 1, name: '文白首末站', lat: 29.1520, lng: 113.0950, staDis: 800 },
+          { order: 2, rawOrder: 2, name: '兴吴', lat: 29.1633, lng: 113.0985, staDis: 975 },
+          { order: 3, rawOrder: 3, name: '集英学校', lat: 29.1720, lng: 113.0998, staDis: 613 },
+          { order: 4, rawOrder: 4, name: '大唐世家', lat: 29.1774, lng: 113.1006, staDis: 347 },
+          { order: 5, rawOrder: 5, name: '麻塘派出所', lat: 29.2456, lng: 113.0907, staDis: 1240 },
+          { order: 6, rawOrder: 6, name: '岳阳火车站', lat: 29.3780, lng: 113.1142, staDis: 0 }
+        ],
+        buses: [
+          { busId: '2409', plate: '湘F·09122D', isEv: true, order: 3, passedRaw: 2, progress: 0.42, isArrived: false, lx: 2, lat: 29.1670, lng: 113.0991, speed: 31.5, bearing: 12, ac: true, capacity: 1, etaSec: 185, clock: '17:53:05', sjSecAgo: 2 }
+        ],
+        trackPoints: [[40,248],[84,218],[120,178],[168,136],[232,88],[304,36]]
+      },
+      yy_32_0: {
+        lineId: 'sb:414100:32:0:32路', lineCode: '32', name: '32路', direction: 0,
+        startStop: '城南汽车站', endStop: '政务中心',
+        firstTime: '06:30', lastTime: '19:00', price: '1元', acPrice: '', airConfig: '',
+        operatingState: 'RUNNING', nextDepartureFromStart: '18:00',
+        depDesc: '城区支线 · 约 15 分钟一班',
+        timetable: { next: '18:00', src: '始发站下一班', today: ['17:45','18:00','18:15','18:30'], yesterday: [], segments: [{ from:'06:30', to:'19:00', interval:15, tip:'全天均衡发车' }] },
+        stops: [
+          { order: 1, rawOrder: 1, name: '城南汽车站', lat: 29.1386, lng: 113.1023, staDis: 620 },
+          { order: 2, rawOrder: 2, name: '兴吴', lat: 29.1633, lng: 113.0985, staDis: 975 },
+          { order: 3, rawOrder: 3, name: '集英学校', lat: 29.1720, lng: 113.0998, staDis: 780 },
+          { order: 4, rawOrder: 4, name: '政务中心', lat: 29.1880, lng: 113.1090, staDis: 0 }
+        ],
+        buses: [
+          { busId: '3205', plate: '湘F·03205D', isEv: true, order: 2, passedRaw: 1, progress: 0.55, isArrived: false, lx: 2, lat: 29.1520, lng: 113.1001, speed: 27.0, bearing: 18, ac: true, capacity: 0, etaSec: 320, clock: '17:55:20', sjSecAgo: 4 }
+        ],
+        trackPoints: [[34,258],[94,182],[136,154],[228,118]]
+      }
+    }
+  },
+
+  anqing: {
+    notices: [],
+    stops: [
+      {
+        id: 'st_lianhua', name: '莲花铺', distanceMeters: 210,
+        platforms: [{ id: 'p1', title: '往 黑寺岭 站台', desc: '210m · 步行约 3 分钟', dir: 1 }],
+        metroTransfers: [],
+        lineRefs: ['aq_1_1']
+      },
+      {
+        id: 'st_yizhuang', name: '安庆医专', distanceMeters: 540,
+        platforms: [{ id: 'p1', title: '往 黑寺岭 站台', desc: '540m · 步行约 7 分钟', dir: 1 }],
+        metroTransfers: [],
+        lineRefs: ['aq_1_1']
+      }
+    ],
+    lines: {
+      aq_1_1: {
+        lineId: 'sb:340800:1:1:1路', lineCode: '1', name: '1路', direction: 1,
+        startStop: '迎江寺', endStop: '黑寺岭',
+        firstTime: '06:00', lastTime: '20:30', price: '2元', acPrice: '空调2元', airConfig: '空调季 01-02~01-01',
+        operatingState: 'RUNNING', nextDepartureFromStart: '17:53',
+        depDesc: '全线多车实时定位，无到达钟点时自动按站数与沿线距离估算',
+        timetable: { next: '17:53', src: '始发站下一班', today: ['17:53'], yesterday: [], segments: [{ from:'06:00', to:'20:30', interval:10, tip:'全天运营' }] },
+        stops: [
+          { order: 1, rawOrder: 28, name: '迎江寺', lat: 30.5087, lng: 117.0460, staDis: 480 },
+          { order: 2, rawOrder: 27, name: '枞阳门', lat: 30.5120, lng: 117.0420, staDis: 520 },
+          { order: 3, rawOrder: 22, name: '市立医院老院区', lat: 30.5279, lng: 117.0387, staDis: 680 },
+          { order: 4, rawOrder: 13, name: '菱湖公园', lat: 30.5717, lng: 117.0164, staDis: 710 },
+          { order: 5, rawOrder: 6, name: '安庆医专', lat: 30.6072, lng: 116.9882, staDis: 650 },
+          { order: 6, rawOrder: 2, name: '莲花铺', lat: 30.6131, lng: 116.9636, staDis: 833 },
+          { order: 7, rawOrder: 1, name: '黑寺岭', lat: 30.6144, lng: 116.9551, staDis: 0 }
+        ],
+        buses: [
+          { busId: '1273', plate: '皖H·08795D', isEv: true, order: 6, passedRaw: 6, progress: 0.45, isArrived: false, lx: 2, lat: 30.6095, lng: 116.9760, speed: 29.0, bearing: 293, ac: true, capacity: -1, etaSec: -1, clock: null, sjSecAgo: 4 },
+          { busId: '1249', plate: '皖H·00029F', isEv: true, order: 5, passedRaw: 13, progress: 0.25, isArrived: false, lx: 2, lat: 30.5780, lng: 117.0100, speed: 32.0, bearing: 358, ac: true, capacity: -1, etaSec: -1, clock: null, sjSecAgo: 6 },
+          { busId: '1269', plate: '皖H·09290D', isEv: true, order: 2, passedRaw: 27, progress: 1.0, isArrived: true, lx: 0, lat: 30.5120, lng: 117.0420, speed: 2.0, bearing: 42, ac: true, capacity: -1, etaSec: -1, clock: null, sjSecAgo: 3 }
+        ],
+        trackPoints: [[306,252],[274,232],[232,196],[180,148],[122,94],[72,62],[36,48]]
+      }
+    }
+  },
+
+  shenzhen: {
+    notices: [],
+    stops: [
+      {
+        id: 'st_gxy', name: '高新园地铁站', distanceMeters: 92,
+        platforms: [
+          { id: 'phy_1', title: '站台① · 往 南山中心区', desc: '92m · 步行约 1 分钟', dir: 0 },
+          { id: 'phy_2', title: '站台② · 往 宝安机场', desc: '150m · 天桥对面', dir: 1 }
+        ],
+        metroTransfers: ['1号线 高新园 B口'],
+        lineRefs: ['cl_320_0']
+      },
+      {
+        id: 'st_shenda', name: '深大北门②', distanceMeters: 420,
+        platforms: [{ id: 'phy_3', title: '往 西乡恒生医院 站台', desc: '420m · 步行约 5 分钟', dir: 0 }],
+        metroTransfers: ['1号线 深大 A3口'],
+        lineRefs: ['cl_320_0']
+      }
+    ],
+    lines: {
+      cl_320_0: {
+        lineId: 'cl_line_320_0', lineCode: '320', name: 'M320路', direction: 0,
+        startStop: '东湖客运站', endStop: '西乡恒生医院',
+        firstTime: '06:00', lastTime: '22:30', price: '2.5元', acPrice: '', airConfig: '',
+        operatingState: 'RUNNING', nextDepartureFromStart: '17:58',
+        depDesc: '含车厢拥挤度、地铁换乘、今日预测及昨日实际发车班次',
+        timetable: {
+          next: '17:58', src: '今日发车预测',
+          today: ['17:42','17:50','17:58','18:06','18:14','18:22','18:32','18:42','18:55','19:10'],
+          yesterday: ['17:41','17:49','17:57','18:05','18:15','18:23','18:33','18:44','18:56','19:12'],
+          segments: [
+            { from:'06:00', to:'09:30', interval:6, tip:'早高峰 6分/班' },
+            { from:'09:30', to:'17:00', interval:10, tip:'平峰 10分/班' },
+            { from:'17:00', to:'20:00', interval:8, tip:'晚高峰 8分/班' },
+            { from:'20:00', to:'22:30', interval:15, tip:'晚间 15分/班' }
+          ]
+        },
+        stops: [
+          { order: 1, rawOrder: 1, name: '白石洲①', lat: 22.5400, lng: 113.9720, staDis: 620, metros: ['1号线 白石洲'] },
+          { order: 2, rawOrder: 2, name: '大冲①', lat: 22.5401, lng: 113.9610, staDis: 540, metros: [] },
+          { order: 3, rawOrder: 3, name: '高新园地铁站', lat: 22.5403, lng: 113.9538, staDis: 690, metros: ['1号线 高新园'] },
+          { order: 4, rawOrder: 4, name: '深大北门②', lat: 22.5406, lng: 113.9410, staDis: 780, metros: ['1号线 深大'] },
+          { order: 5, rawOrder: 5, name: '科技园②', lat: 22.5408, lng: 113.9300, staDis: 810, metros: [] },
+          { order: 6, rawOrder: 6, name: '南头检查站', lat: 22.5415, lng: 113.9180, staDis: 0, metros: ['12号线 中山公园'] }
+        ],
+        buses: [
+          { busId: '粤B08126D', plate: '粤B·08126D', isEv: true, order: 3, passedRaw: 2, progress: 0.68, isArrived: false, lx: 2, lat: 22.5402, lng: 113.9560, speed: 26.4, bearing: 270, ac: true, capacity: 0, etaSec: 95, clock: '17:51', sjSecAgo: 2 },
+          { busId: '粤B09211D', plate: '粤B·09211D', isEv: true, order: 2, passedRaw: 1, progress: 0.40, isArrived: false, lx: 2, lat: 22.5400, lng: 113.9680, speed: 18.2, bearing: 268, ac: true, capacity: 2, etaSec: 340, clock: '17:55', sjSecAgo: 3 },
+          { busId: '粤B03351D', plate: '粤B·03351D', isEv: true, order: 5, passedRaw: 4, progress: 0.85, isArrived: false, lx: 2, lat: 22.5407, lng: 113.9320, speed: 34.0, bearing: 271, ac: true, capacity: 1, etaSec: -1, clock: null, sjSecAgo: 2 }
+        ],
+        trackPoints: [[312,150],[256,148],[204,146],[148,144],[92,140],[36,132]]
+      }
+    }
+  },
+
+  putian: {
+    notices: [],
+    stops: [
+      {
+        id: 'st_shizhengfu', name: '市政府', distanceMeters: 165,
+        platforms: [{ id: 'p0', title: '往 莆田火车站 站台', desc: '165m · 步行约 2 分钟', dir: 0 }],
+        metroTransfers: [],
+        lineRefs: ['mg_1_0']
+      },
+      {
+        id: 'st_wenxian', name: '文献广场', distanceMeters: 480,
+        platforms: [{ id: 'p0', title: '往 莆田火车站 站台', desc: '480m · 响应式停靠站', dir: 0 }],
+        metroTransfers: [],
+        lineRefs: ['mg_1_0']
+      }
+    ],
+    lines: {
+      mg_1_0: {
+        lineId: 'mg:350300:莆田:1路:1', lineCode: '1', name: '1路', direction: 0,
+        startStop: '公交东站', endStop: '莆田火车站',
+        firstTime: '06:15', lastTime: '21:30', price: '2元', acPrice: '', airConfig: '',
+        operatingState: 'RUNNING', nextDepartureFromStart: null,
+        depDesc: '完整展示响应式停靠、招手即停与临时不停靠状态',
+        timetable: { next: null, src: null, today: [], yesterday: [], segments: [{ from:'06:15', to:'21:30', interval:10, tip:'首末班参考' }] },
+        stops: [
+          { order: 1, rawOrder: 1, name: '公交东站', lat: 25.448, lng: 119.020, staDis: 520, statusNote: null },
+          { order: 2, rawOrder: 2, name: '市政府', lat: 25.454, lng: 119.008, staDis: 610, statusNote: null },
+          { order: 3, rawOrder: 3, name: '文献广场', lat: 25.442, lng: 119.002, staDis: 480, statusNote: '响应式停靠' },
+          { order: 4, rawOrder: 4, name: '凤凰山公园', lat: 25.431, lng: 118.999, staDis: 720, statusNote: '招手即停' },
+          { order: 5, rawOrder: 5, name: '城厢区医院', lat: 25.420, lng: 119.004, staDis: 890, statusNote: '临时不停靠' },
+          { order: 6, rawOrder: 6, name: '莆田火车站', lat: 25.388, lng: 119.062, staDis: 0, statusNote: '只下不上' }
+        ],
+        buses: [
+          { busId: '闽B01288D', plate: '闽B·01288D', isEv: true, order: 2, passedRaw: 1, progress: 0.62, isArrived: false, lx: 2, lat: 25.451, lng: 119.013, speed: 24.0, bearing: 300, ac: true, capacity: -1, etaSec: 120, clock: '约 2 分钟', sjSecAgo: 4 },
+          { busId: '闽B01566D', plate: '闽B·01566D', isEv: true, order: 4, passedRaw: 3, progress: 0.30, isArrived: false, lx: 2, lat: 25.438, lng: 119.001, speed: 28.0, bearing: 195, ac: true, capacity: -1, etaSec: -1, clock: null, sjSecAgo: 5 }
+        ],
+        trackPoints: [[290,52],[220,76],[168,118],[132,168],[162,216],[274,258]]
+      }
+    }
+  }
+};
+
+let CITY_DATA = JSON.parse(JSON.stringify(INITIAL_CITY_DATA));
+function resetCityData() { CITY_DATA = JSON.parse(JSON.stringify(INITIAL_CITY_DATA)); }
+
+const FIELD_INVENTORY = {
+  SMARTBUS: [
+    { key: 'androidData?city=0', ui: '顶栏左上选城市 + 全国 153 城服务器自动路由', pages: ['home'] },
+    { key: 'POST / (busCode, cph)', ui: '全线多车车牌/自编号胶囊，按 busCode 关联预计到达时间', pages: ['home','stop','line'] },
+    { key: 'POST / (lat, lon, Speed, cos)', ui: '走向条实时插值、车辆详情抽屉车速与航向角', pages: ['line'] },
+    { key: 'POST / (passStation, lx)', ui: 'lx=0 进站 / 1 出站 / 2 在途；下行原始站号自动归一', pages: ['stop','line'] },
+    { key: 'POST / (aircond, sj)', ui: '空调车标识 + 实时定位上报新鲜度（秒前）', pages: ['line'] },
+    { key: 'SumComeTime (zd=rawOrder)', ui: '精确到站钟点（17:51）与剩余分钟；404 自动回退站数估算', pages: ['home','stop','line'] },
+    { key: 'GetXL/RunInfo (RunTime, PJ, PJac)', ui: '线路顶栏首末班、普通/空调票价与空调季日期', pages: ['line'] },
+    { key: 'GetNextBusTime / GetRunBusTime', ui: '始发站下一班时刻 + 时刻表弹层', pages: ['line'] },
+    { key: 'GetXL/LineJDWD', ui: '线路详情「线路轨迹」矢量折线与实时车辆点', pages: ['line'] },
+    { key: 'GetInfo/Notice', ui: '首页顶部公交绕行/调整公告条', pages: ['home'] },
+    { key: '!getZDXX / !getLineStation (staDis)', ui: '整城/单线双通道站表兜底 + 走向条每站间距（米）', pages: ['line'] }
+  ],
+  CHELAILE: [
+    { key: 'capacityLevel (0/1/2)', ui: '车辆三格拥挤度条（舒适/适中/拥挤）', pages: ['home','stop','line'] },
+    { key: 'physicalStId / namesakeStId', ui: '站点详情多物理站台分向切换', pages: ['stop'] },
+    { key: 'metroTransfers', ui: '走向条与站点页紫色地铁换乘徽标', pages: ['stop','line'] },
+    { key: 'distanceToWaitStn / travelTime', ui: '距候车站距离、预测剩余分钟与进站提示', pages: ['home','stop','line'] },
+    { key: 'preStartTimetableNew', ui: '分段间隔（早/平/晚高峰）+ 今日预测与昨日实际班次表', pages: ['line'] },
+    { key: 'operatingState / depDesc', ui: '运营中 / 等待发车 / 停运 / 末班已过状态条', pages: ['line'] }
+  ],
+  MYGOLBS: [
+    { key: 'stationsStatus (0..8)', ui: '走向条特殊停靠标签：响应式停靠 / 招手即停 / 临时不停靠 / 只下不上', pages: ['line'] },
+    { key: 'CMD=103 (firstLast, commonts)', ui: '线路首末班时间与票价提取', pages: ['line'] },
+    { key: 'CMD=104 (routeOnStationRTimeInfoList)', ui: '全线在途车投影进度与逐站预计分钟', pages: ['line'] },
+    { key: 'CMD=105 / 106 / 108', ui: '附近站点距离排序（受设置上限控制）与站点途经线路实时', pages: ['home','stop'] }
+  ]
+};
+
+/* ==========================================================================
+   APP STATE
+   ========================================================================== */
+const state = {
+  cityId: 'yueyang',
+  sourceId: 'SMARTBUS',        // 'SMARTBUS' | 'CHELAILE' | 'MYGOLBS'
+  view: 'home',                // 'home' | 'stop' | 'line' | 'routes' | 'more'
+  activeTab: 'home',           // 'home' | 'routes' | 'more'
+  homeStopQuery: '',           // 首页搜索附近站点或路线关键词
+  stopLineQuery: '',           // 站点页内搜索线路关键词
+  favTags: ['上班', '回家', '周末'], // 可自由增删改的常用通勤标签
+  favLineTagMap: {             // 每条常用通勤线路绑定的自定义标签
+    yy_1_0: ['上班'],
+    yy_24_0: ['上班', '回家'],
+    yy_32_0: ['回家'],
+    aq_1_1: ['上班'],
+    cl_320_0: ['上班'],
+    mg_1_0: ['上班']
+  },
+  favGroup: '全部',
+  nearbyStopLimit: 3,          // 设置项：附近站点显示上限（2 / 3 / 5 / 8）
+  alightBeforeMinutes: 1,      // 设置项：下车前多少分钟预约震动（1 / 2 / 3 / 5）
+  waitBeforeMinutes: 1,        // 设置项：候车前多少分钟震动（1 / 2 / 3）
+
+  selectedStopId: 'st_jiying',
+  selectedPlatformIdx: 0,
+  selectedLineKey: 'yy_1_0',
+  lineSubTab: 'rail',          // 'rail' | 'vehicles' | 'track'
+  targetStopOrder: 5,
+  stopCheckedLines: new Set(['yy_1_0', 'yy_24_0']),
+  waitAlertMode: 'minutes',    // 'minutes' | '2stops' | 'arrived'
+  alightAlertMode: 'minutes',  // 'minutes' | '1stop' | '2stops'
+  autoTick: true,
+  clockSec: 17 * 3600 + 50 * 60 + 20,
+  coverageTab: 'SMARTBUS',
+
+  commute: {
+    phase: 'IDLE', // 'IDLE' | 'WAITING' | 'RIDING'
+    stopName: '',
+    watchedLineKeys: [],
+    boardedLineKey: null,
+    lockedBusId: null,
+    lockedPlate: '',
+    alightOrder: null,
+    alightStopName: '',
+    alertTriggered: false,
+    alertMode: 'minutes',
+    alertMinutes: 1
+  },
+
+  commuteRoutes: [
+    {
+      id: 'r1', name: '早高峰上班', group: '上班',
+      legs: [
+        { from: '集英学校', to: '麻塘派出所', lines: ['1路', '24路'], eta: '约 2 分钟', stops: 3 },
+        { from: '麻塘派出所', to: '岳阳火车站', lines: ['1路'], eta: '直达免换乘', stops: 2 }
+      ]
+    }
+  ],
+  // Draft legs when creating a new multi-leg commute route
+  newRouteDraft: {
+    name: '',
+    group: '回家',
+    legs: [
+      { from: '岳阳火车站', to: '麻塘派出所', lines: '1路 / 24路' },
+      { from: '麻塘派出所', to: '集英学校', lines: '1路' }
+    ]
+  },
+  scheduledReminders: [
+    { id: 'sr1', time: '07:45', repeat: '工作日 (周一至周五)', line: '1路 · 集英学校', autoTrack: true, enabled: true },
+    { id: 'sr2', time: '18:00', repeat: '工作日 (周一至周五)', line: '1路 · 岳阳火车站', autoTrack: false, enabled: true }
+  ],
+  transitCodePlatform: '支付宝乘车码',
+  lockScreenPublic: true
+};
+
+function currentCityObj() { return CITIES.find(c => c.id === state.cityId) || CITIES[0]; }
+function currentSourceObj() { return SOURCES.find(s => s.id === state.sourceId) || SOURCES[0]; }
+function currentCityData() { return CITY_DATA[state.cityId] || CITY_DATA.yueyang; }
+function currentLine() {
+  const cd = currentCityData();
+  return cd.lines[state.selectedLineKey] || Object.values(cd.lines)[0];
+}
+function currentStop() {
+  const cd = currentCityData();
+  return cd.stops.find(s => s.id === state.selectedStopId) || cd.stops[0];
+}
+
+/* Helpers */
+function fmtClock(sec) {
+  const h = Math.floor(sec / 3600) % 24;
+  const m = Math.floor((sec % 3600) / 60);
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+}
+function fmtDist(m) {
+  if (m == null || m < 0) return '--';
+  return m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(2)}km`;
+}
+function bearingDir(deg) {
+  const dirs = ['北','东北','东','东南','南','西南','西','西北'];
+  return dirs[Math.round(((deg % 360) / 45)) % 8];
+}
+function lxLabel(lx) { return lx === 0 ? '已进站' : (lx === 1 ? '刚出站' : '在途行驶'); }
+function crowdHtml(lvl) {
+  if (lvl < 0) return '';
+  const labels = ['舒适', '适中', '拥挤'];
+  return `<span class="tel-chip"><span class="crowd-gauge lvl-${lvl}"><i></i><i></i><i></i></span>${labels[lvl]}</span>`;
+}
+function calcDistanceToStop(line, bus, targetOrder) {
+  if (bus.order > targetOrder) return null;
+  if (bus.order === targetOrder && bus.isArrived) return 0;
+  let total = 0;
+  if (!bus.isArrived && bus.order >= 2) {
+    const prev = line.stops[bus.order - 2];
+    total += (prev ? prev.staDis : 500) * (1 - bus.progress);
+  }
+  for (let i = bus.order - 1; i < targetOrder - 1; i++) {
+    total += (line.stops[i] ? line.stops[i].staDis : 500);
+  }
+  return Math.round(total);
+}
+function estimateEtaSec(line, bus, targetOrder) {
+  if (bus.order > targetOrder) return -1;
+  if (bus.order === targetOrder && bus.isArrived) return 0;
+  if (bus.etaSec > 0 && targetOrder === state.targetStopOrder) return bus.etaSec;
+  const dist = calcDistanceToStop(line, bus, targetOrder);
+  if (dist == null) return -1;
+  const speedMs = Math.max(bus.speed, 18) / 3.6;
+  const stopsLeft = Math.max(0, targetOrder - bus.order);
+  return Math.round(dist / speedMs + stopsLeft * 22);
+}
+function nearestApproaching(line, targetOrder) {
+  const cands = line.buses.filter(b => b.order <= targetOrder);
+  if (!cands.length) return null;
+  cands.sort((a, b) => (b.order + b.progress) - (a.order + a.progress));
+  return cands[0];
+}
+function waitRuleLabel() {
+  if (state.waitAlertMode === 'minutes') return `到站前 ${state.waitBeforeMinutes} 分钟震动`;
+  if (state.waitAlertMode === '2stops') return '提前 2 站震动';
+  return '进站立即震动';
+}
+function alightRuleLabel(mode = state.alightAlertMode, mins = state.alightBeforeMinutes) {
+  if (mode === 'minutes') return `下车前 ${mins} 分钟震动`;
+  if (mode === '1stop') return '提前 1 站震动';
+  return '提前 2 站震动';
+}
+
+/* ==========================================================================
+   COMMUTER ACTIONS
+   ========================================================================== */
+function startWaitingReservation(lineKeys, stopName) {
+  if (!lineKeys.length) return;
+  state.commute = {
+    phase: 'WAITING',
+    stopName,
+    watchedLineKeys: [...lineKeys],
+    boardedLineKey: null,
+    lockedBusId: null,
+    lockedPlate: '',
+    alightOrder: null,
+    alightStopName: '',
+    alertTriggered: false,
+    alertMode: state.waitAlertMode,
+    alertMinutes: state.waitBeforeMinutes
+  };
+  renderAll();
+}
+
+function triggerBoardMe() {
+  const cd = currentCityData();
+  const c = state.commute;
+  if (c.phase === 'WAITING' && c.watchedLineKeys.length > 1) {
+    const candidates = [];
+    for (const lk of c.watchedLineKeys) {
+      const ln = cd.lines[lk];
+      if (!ln) continue;
+      const st = ln.stops.find(s => s.name === c.stopName);
+      if (!st) continue;
+      const bus = nearestApproaching(ln, st.order);
+      if (bus) candidates.push({ lineKey: lk, line: ln, bus, stopOrder: st.order });
+    }
+    if (candidates.length > 1) {
+      openChooseBoardedSheet(candidates);
+      return;
+    }
+    if (candidates.length === 1) {
+      confirmBoardBus(candidates[0].lineKey, candidates[0].bus.busId);
+      return;
+    }
+  }
+  const lk = c.watchedLineKeys[0] || state.selectedLineKey;
+  const ln = cd.lines[lk];
+  const stOrder = ln.stops.find(s => s.name === c.stopName)?.order || state.targetStopOrder;
+  const bus = nearestApproaching(ln, stOrder) || ln.buses[0];
+  if (bus) confirmBoardBus(lk, bus.busId);
+}
+
+function confirmBoardBus(lineKey, busId) {
+  dismissBuzz();
+  closeSheet();
+  const cd = currentCityData();
+  const ln = cd.lines[lineKey];
+  const bus = ln.buses.find(b => b.busId === busId) || ln.buses[0];
+  const defaultAlight = Math.min(ln.stops.length, bus.order + 2);
+  const alightStop = ln.stops[defaultAlight - 1];
+  state.selectedLineKey = lineKey;
+  state.view = 'line';
+  state.lineSubTab = 'rail';
+  state.targetStopOrder = defaultAlight;
+  state.commute = {
+    phase: 'RIDING',
+    stopName: state.commute.stopName || ln.stops[Math.max(0, bus.order - 1)].name,
+    watchedLineKeys: [lineKey],
+    boardedLineKey: lineKey,
+    lockedBusId: bus.busId,
+    lockedPlate: bus.plate,
+    alightOrder: defaultAlight,
+    alightStopName: alightStop.name,
+    alertTriggered: false,
+    alertMode: state.alightAlertMode,
+    alertMinutes: state.alightBeforeMinutes
+  };
+  renderAll();
+}
+
+function setAlightStop(order) {
+  const ln = currentLine();
+  const st = ln.stops[order - 1];
+  if (!st) return;
+  state.targetStopOrder = order;
+  if (state.commute.phase === 'RIDING' && state.commute.boardedLineKey === state.selectedLineKey) {
+    state.commute.alightOrder = order;
+    state.commute.alightStopName = st.name;
+    state.commute.alertTriggered = false;
+  }
+  renderAll();
+}
+
+function endCommute() {
+  dismissBuzz();
+  state.commute.phase = 'IDLE';
+  state.commute.alertTriggered = false;
+  renderAll();
+}
+
+function fireVibrationAlert(title, desc, primaryLabel) {
+  state.commute.alertTriggered = true;
+  if (navigator.vibrate) {
+    try { navigator.vibrate([220, 110, 220, 110, 320]); } catch (_) {}
+  }
+  document.getElementById('buzzTitle').textContent = title;
+  document.getElementById('buzzDesc').textContent = desc;
+  document.getElementById('buzzPrimaryAct').textContent = primaryLabel;
+  document.getElementById('buzzBanner').classList.add('open');
+
+  const phone = document.getElementById('phoneFrame');
+  const ls = document.getElementById('lockscreenMirror');
+  phone.classList.remove('vibrating');
+  ls.classList.remove('vibrating');
+  void phone.offsetWidth;
+  phone.classList.add('vibrating');
+  ls.classList.add('vibrating');
+  renderLockscreen();
+}
+
+function dismissBuzz() {
+  document.getElementById('buzzBanner').classList.remove('open');
+  document.getElementById('phoneFrame').classList.remove('vibrating');
+  document.getElementById('lockscreenMirror').classList.remove('vibrating');
+}
+
+function confirmBuzzAction() {
+  dismissBuzz();
+  if (state.commute.phase === 'WAITING') triggerBoardMe();
+  else if (state.commute.phase === 'RIDING') endCommute();
+}
+
+/* ==========================================================================
+   LIVE REALTIME SIMULATION
+   ========================================================================== */
+function stepSimulation(manual = false) {
+  state.clockSec += manual ? 20 : 5;
+  const cd = currentCityData();
+  for (const ln of Object.values(cd.lines)) {
+    for (const b of ln.buses) {
+      if (b.order >= ln.stops.length && b.isArrived) continue;
+      if (b.speed < 2 && b.isArrived && !manual) continue;
+      if (b.isArrived) {
+        b.isArrived = false;
+        b.lx = 1;
+        b.order = Math.min(ln.stops.length, b.order + 1);
+        b.progress = 0.14;
+        b.speed = Math.max(b.speed, 26);
+      } else {
+        b.lx = 2;
+        b.progress = Math.min(1.0, b.progress + (manual ? 0.34 : 0.08));
+        if (b.etaSec > 0) b.etaSec = Math.max(10, b.etaSec - (manual ? 28 : 6));
+        if (b.progress >= 0.96) {
+          b.isArrived = true;
+          b.lx = 0;
+          b.progress = 1.0;
+          b.passedRaw = ln.stops[b.order - 1]?.rawOrder ?? b.passedRaw;
+          b.etaSec = 0;
+        }
+      }
+      b.sjSecAgo = 1 + (state.clockSec % 4);
+    }
+  }
+
+  const c = state.commute;
+  if (!c.alertTriggered && c.phase === 'WAITING') {
+    const lead = getLeadingWatchedInfo();
+    if (lead) {
+      const threshSec = (c.alertMinutes || 1) * 60 + 5;
+      const hitMin = c.alertMode === 'minutes' && lead.etaSec >= 0 && lead.etaSec <= threshSec;
+      const hit2Stops = c.alertMode === '2stops' && lead.stopsAway <= 2;
+      const hitArr = c.alertMode === 'arrived' && lead.stopsAway === 0 && lead.bus.isArrived;
+      if (hitMin || hit2Stops || hitArr) {
+        fireVibrationAlert(
+          `候车震动提醒：${lead.line.name} 约 ${Math.max(1, Math.round(lead.etaSec / 60))} 分钟到达 ${c.stopName}`,
+          `车牌/编号 ${lead.bus.plate}（${lxLabel(lead.bus.lx)} · ${lead.bus.speed.toFixed(1)} km/h），请准备上车。`,
+          '我上车了'
+        );
+      }
+    }
+  } else if (!c.alertTriggered && c.phase === 'RIDING') {
+    const ln = cd.lines[c.boardedLineKey];
+    const bus = ln?.buses.find(b => b.busId === c.lockedBusId);
+    if (ln && bus && c.alightOrder) {
+      const stopsLeft = c.alightOrder - bus.order;
+      const eta = estimateEtaSec(ln, bus, c.alightOrder);
+      const threshSec = (c.alertMinutes || 1) * 60 + 5;
+      const hitMin = c.alertMode === 'minutes' && eta >= 0 && eta <= threshSec;
+      const hit1Stop = c.alertMode === '1stop' && stopsLeft <= 1;
+      const hit2Stops = c.alertMode === '2stops' && stopsLeft <= 2;
+      if (hitMin || hit1Stop || hit2Stops) {
+        fireVibrationAlert(
+          `下车震动提醒：还有 ${eta <= threshSec ? (c.alertMinutes + ' 分钟内') : stopsLeft + ' 站'}到达 ${c.alightStopName}`,
+          `已锁定 ${ln.name}（${bus.plate}），距下车站 ${fmtDist(calcDistanceToStop(ln, bus, c.alightOrder))}，请准备下车。`,
+          '已下车 · 结束'
+        );
+      }
+    }
+  }
+
+  // Avoid re-rendering DOM while typing inside inputs so cursor focus never jumps!
+  const activeEl = document.activeElement;
+  const isTyping = activeEl && (activeEl.id === 'homeStopSearch' || activeEl.id === 'stopLineSearch' || activeEl.closest('.sheet'));
+  if (!isTyping) {
+    renderAll();
+  } else {
+    document.getElementById('clockText').textContent = fmtClock(state.clockSec);
+    renderStatusCapsule();
+    renderLockscreen();
+  }
+}
+
+function getLeadingWatchedInfo() {
+  const cd = currentCityData();
+  const c = state.commute;
+  if (c.phase !== 'WAITING') return null;
+  let best = null;
+  for (const lk of c.watchedLineKeys) {
+    const ln = cd.lines[lk];
+    if (!ln) continue;
+    const st = ln.stops.find(s => s.name === c.stopName);
+    if (!st) continue;
+    const bus = nearestApproaching(ln, st.order);
+    if (!bus) continue;
+    const etaSec = estimateEtaSec(ln, bus, st.order);
+    const stopsAway = Math.max(0, st.order - bus.order);
+    const dist = calcDistanceToStop(ln, bus, st.order);
+    if (!best || (etaSec >= 0 && (best.etaSec < 0 || etaSec < best.etaSec)) || stopsAway < best.stopsAway) {
+      best = { lineKey: lk, line: ln, bus, stopOrder: st.order, etaSec, stopsAway, dist };
+    }
+  }
+  return best;
+}
+
+/* ==========================================================================
+   RENDERING ENGINE
+   ========================================================================== */
+function renderAll() {
+  document.getElementById('clockText').textContent = fmtClock(state.clockSec);
+  renderStatusCapsule();
+  renderPhoneViewport();
+  renderBottomChrome();
+  renderLockscreen();
+  renderCoveragePanel();
+}
+
+function renderStatusCapsule() {
+  const cap = document.getElementById('liveCapsule');
+  const txt = document.getElementById('liveCapsuleText');
+  const c = state.commute;
+  if (c.phase === 'IDLE') { cap.className = 'live-capsule hidden'; return; }
+  if (c.phase === 'WAITING') {
+    const lead = getLeadingWatchedInfo();
+    cap.className = 'live-capsule' + (c.alertTriggered ? ' buzz' : '');
+    txt.textContent = lead
+      ? `等 ${lead.line.name} · ${lead.etaSec <= 45 && lead.etaSec >= 0 ? '即将到站' : Math.max(1, Math.round(lead.etaSec / 60)) + '分'}`
+      : `候车预约 · ${c.stopName}`;
+  } else {
+    const ln = currentCityData().lines[c.boardedLineKey];
+    const bus = ln?.buses.find(b => b.busId === c.lockedBusId);
+    const eta = bus ? estimateEtaSec(ln, bus, c.alightOrder) : -1;
+    cap.className = 'live-capsule ride' + (c.alertTriggered ? ' buzz' : '');
+    txt.textContent = `${ln.name} → ${c.alightStopName} · ${eta >= 0 ? Math.max(1, Math.round(eta / 60)) + '分' : '乘车中'}`;
+  }
+}
+
+function renderBottomChrome() {
+  const bottomNav = document.getElementById('bottomNav');
+  const actionBar = document.getElementById('actionBar');
+  const fab = document.getElementById('transitFab');
+  const isRoot = (state.view === 'home' || state.view === 'routes' || state.view === 'more');
+
+  bottomNav.style.display = isRoot ? 'flex' : 'none';
+  if (fab) {
+    fab.style.display = isRoot ? 'inline-flex' : 'none';
+    if (isRoot) fab.classList.remove('compact');
+  }
+  document.querySelectorAll('.nav-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
+  });
+
+  if (state.view === 'stop') {
+    actionBar.style.display = 'flex';
+    const stop = currentStop();
+    const count = state.stopCheckedLines.size;
+    actionBar.innerHTML = `
+      <button class="btn-primary" ${count === 0 ? 'disabled style="opacity:.45"' : ''} onclick="startWaitingReservation([...state.stopCheckedLines], '${stop.name}'); state.view='home'; state.activeTab='home'; renderAll();">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        预约等这 ${count} 路车（${waitRuleLabel()}）
+      </button>
+      <button class="btn-secondary" onclick="openSheet('transitCode')">乘车码</button>
+    `;
+  } else if (state.view === 'line') {
+    actionBar.style.display = 'flex';
+    const ln = currentLine();
+    const targetSt = ln.stops[state.targetStopOrder - 1] || ln.stops[0];
+    const isRidingThis = state.commute.phase === 'RIDING' && state.commute.boardedLineKey === state.selectedLineKey;
+    const isWaitingThis = state.commute.phase === 'WAITING' && state.commute.watchedLineKeys.includes(state.selectedLineKey);
+
+    if (isRidingThis) {
+      actionBar.innerHTML = `
+        <button class="btn-primary ride" onclick="openSheet('alightRule')">
+          下车提醒：${state.commute.alightStopName}（${alightRuleLabel(state.commute.alertMode, state.commute.alertMinutes)}）
+        </button>
+        <button class="btn-secondary" onclick="endCommute()">已下车</button>
+      `;
+    } else if (isWaitingThis) {
+      actionBar.innerHTML = `
+        <button class="btn-primary" onclick="triggerBoardMe()">我上车了 · 切下车预约</button>
+        <button class="btn-secondary" onclick="openSheet('transitCode')">乘车码</button>
+      `;
+    } else {
+      actionBar.innerHTML = `
+        <button class="btn-primary" onclick="startWaitingReservation(['${state.selectedLineKey}'], '${targetSt.name}')">
+          预约在「${targetSt.name}」等 ${ln.name}
+        </button>
+        <button class="btn-secondary" onclick="confirmBoardBus('${state.selectedLineKey}', '${ln.buses[0]?.busId || ''}')">已在车上</button>
+      `;
+    }
+  } else {
+    actionBar.style.display = 'none';
+  }
+}
+
+function renderPhoneViewport() {
+  const vp = document.getElementById('appViewport');
+  if (state.view === 'home') vp.innerHTML = viewHome();
+  else if (state.view === 'stop') vp.innerHTML = viewStopDetail();
+  else if (state.view === 'line') vp.innerHTML = viewLineDetail();
+  else if (state.view === 'routes') vp.innerHTML = viewRoutes();
+  else if (state.view === 'more') vp.innerHTML = viewMore();
+}
+
+/* ---------- COMMUTER DOCK ---------- */
+function renderCommuterDock() {
+  const cd = currentCityData();
+  const c = state.commute;
+  if (c.phase === 'IDLE') return '';
+
+  if (c.phase === 'WAITING') {
+    const lead = getLeadingWatchedInfo();
+    const isImminent = lead && ((lead.etaSec >= 0 && lead.etaSec <= 45) || (lead.stopsAway === 0 && lead.bus.isArrived));
+    const minText = lead ? (isImminent ? '即将到站' : (lead.etaSec > 0 ? Math.max(1, Math.round(lead.etaSec / 60)) : Math.max(1, lead.stopsAway))) : '--';
+    const unitText = lead ? (isImminent ? '' : (lead.etaSec > 0 ? '分钟' : '站')) : '';
+    const rowsHtml = c.watchedLineKeys.map(lk => {
+      const ln = cd.lines[lk];
+      const st = ln.stops.find(s => s.name === c.stopName);
+      const bus = st ? nearestApproaching(ln, st.order) : null;
+      const eta = bus ? estimateEtaSec(ln, bus, st.order) : -1;
+      const stopsAway = bus && st ? Math.max(0, st.order - bus.order) : -1;
+      const isLead = lead && lead.lineKey === lk;
+      return `
+        <div class="watch-mini-row ${isLead ? 'lead' : ''}" onclick="openLine('${lk}', ${st?.order || 1})">
+          <span><b>${ln.name}</b> 往 ${ln.endStop} ${bus ? `<span class="plate-pill ${bus.isEv ? 'ev' : ''}" style="margin-left:4px">${bus.plate}</span>` : ''}</span>
+          <span class="num" style="white-space:nowrap">${bus ? (bus.isArrived && stopsAway === 0 ? '已到站' : ((eta > 0 ? Math.max(1, Math.round(eta/60)) + '分 · ' : '') + stopsAway + '站')) : '暂无车'}</span>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="commuter-dock ${c.alertTriggered ? 'buzz' : ''}">
+        <div class="dock-band">
+          <span>候车预约中 · ${c.stopName}</span>
+          <span>${waitRuleLabel()}</span>
+        </div>
+        <div class="dock-body">
+          <div class="dock-hero">
+            <div class="dock-eta-wrap">
+              <span class="dock-eta-num num ${isImminent ? 'text-mode' : ''}">${minText}</span>
+              <span class="dock-eta-unit">${unitText}</span>
+            </div>
+            <div class="dock-route-info">
+              <div class="dock-route-title">
+                ${lead ? `<span class="route-badge sm signal">${lead.line.name}</span> <span>最快到达</span>` : '等待实时信号'}
+              </div>
+              <div class="dock-route-sub">
+                ${lead ? `还有 ${lead.stopsAway} 站 · ${fmtDist(lead.dist)}${lead.bus.clock ? ' · 预计 ' + lead.bus.clock.slice(0,5) : ''}` : ''}
+              </div>
+            </div>
+          </div>
+          ${lead ? `
+            <div class="dock-telemetry">
+              <span class="plate-pill ${lead.bus.isEv ? 'ev' : ''}">${lead.bus.plate}</span>
+              <span class="tel-chip">${lxLabel(lead.bus.lx)}</span>
+              <span class="tel-chip num">${lead.bus.speed.toFixed(1)} km/h</span>
+              ${lead.bus.ac ? '<span class="tel-chip">空调车</span>' : ''}
+              ${crowdHtml(lead.bus.capacity)}
+            </div>
+          ` : ''}
+          ${c.watchedLineKeys.length > 1 ? `<div class="watch-mini-list">${rowsHtml}</div>` : ''}
+          <div class="dock-actions">
+            <button class="btn-primary" onclick="triggerBoardMe()">我上车了 · 切下车预约</button>
+            <button class="btn-secondary" onclick="openSheet('waitRule')">震动时机</button>
+            <button class="btn-secondary" onclick="endCommute()">取消</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  const ln = cd.lines[c.boardedLineKey];
+  const bus = ln?.buses.find(b => b.busId === c.lockedBusId);
+  const stopsLeft = bus && c.alightOrder ? Math.max(0, c.alightOrder - bus.order) : 0;
+  const eta = bus && c.alightOrder ? estimateEtaSec(ln, bus, c.alightOrder) : -1;
+  const dist = bus && c.alightOrder ? calcDistanceToStop(ln, bus, c.alightOrder) : null;
+
+  return `
+    <div class="commuter-dock ride ${c.alertTriggered ? 'buzz' : ''}">
+      <div class="dock-band">
+        <span>乘车护航中 · 已锁 ${ln.name}</span>
+        <span>${alightRuleLabel(c.alertMode, c.alertMinutes)}</span>
+      </div>
+      <div class="dock-body">
+        <div class="dock-hero">
+          <div class="dock-eta-wrap">
+            <span class="dock-eta-num num">${eta >= 0 && eta <= 65 ? '1' : (eta > 0 ? Math.max(1, Math.round(eta / 60)) : stopsLeft)}</span>
+            <span class="dock-eta-unit">${eta > 0 ? '分钟后下车' : '站后下车'}</span>
+          </div>
+          <div class="dock-route-info">
+            <div class="dock-route-title">下车站：${c.alightStopName}</div>
+            <div class="dock-route-sub">剩 ${stopsLeft} 站 · ${fmtDist(dist)} · 现近 ${ln.stops[bus.order - 1]?.name || ''}</div>
+          </div>
+        </div>
+        <div class="dock-telemetry">
+          <span class="plate-pill ${bus.isEv ? 'ev' : ''}">${bus.plate}</span>
+          <span class="tel-chip num">${bus.speed.toFixed(1)} km/h</span>
+          <span class="tel-chip">${bearingDir(bus.bearing)}向 ${bus.bearing}°</span>
+          <span class="tel-chip alert-rule">已预约：${alightRuleLabel(c.alertMode, c.alertMinutes)}</span>
+        </div>
+        <div class="dock-actions">
+          <button class="btn-primary ride" onclick="openLine('${c.boardedLineKey}', ${c.alightOrder})">改下车站 / 看走向</button>
+          <button class="btn-secondary" onclick="fireVibrationAlert('下车震动提醒：还有 ${c.alertMinutes} 分钟到达 ${c.alightStopName}', '已锁定 ${ln.name}（${bus.plate}），距下车站 ${fmtDist(dist)}，请准备下车。', '已下车 · 结束')">试震动</button>
+          <button class="btn-secondary" onclick="endCommute()">已下车</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/* ---------- VIEW 1: HOME (Direct 1-Tap Route Capsule Reservation + Editable Commute Tags!) ---------- */
+function toggleHomeCapsuleReserve(stopName, lineKey) {
+  const c = state.commute;
+  // If already waiting at this exact stop, toggle this line in/out of the watch list (multi-line watch in 1 tap!)
+  if (c.phase === 'WAITING' && c.stopName === stopName) {
+    const exists = c.watchedLineKeys.includes(lineKey);
+    if (exists) {
+      c.watchedLineKeys = c.watchedLineKeys.filter(k => k !== lineKey);
+      if (c.watchedLineKeys.length === 0) {
+        endCommute();
+        return;
+      }
+      c.alertTriggered = false;
+      renderAll();
+      return;
+    } else {
+      c.watchedLineKeys = [...c.watchedLineKeys, lineKey];
+      c.alertTriggered = false;
+      renderAll();
+      return;
+    }
+  }
+  // Otherwise start a fresh reservation for this stop + line immediately!
+  dismissBuzz();
+  startWaitingReservation([lineKey], stopName);
+}
+
+function renderNearbyStopRowsHtml() {
+  const cd = currentCityData();
+  const q = state.homeStopQuery.trim().toLowerCase();
+  const matched = q
+    ? cd.stops.filter(st => st.name.toLowerCase().includes(q) || st.lineRefs.some(lk => cd.lines[lk]?.name.toLowerCase().includes(q) || cd.lines[lk]?.endStop.toLowerCase().includes(q)))
+    : cd.stops.slice(0, state.nearbyStopLimit);
+
+  if (!matched.length) {
+    return `
+      <div class="station-board" style="padding:18px 14px;text-align:center">
+        <div style="font-size:13.5px;font-weight:600">未找到「${state.homeStopQuery}」相关站点或线路</div>
+        <div style="font-size:12px;color:var(--ink-2);margin:4px 0 10px">试试输入站名或线路号（如 集英、1路、24路）</div>
+        <button class="btn-secondary" style="height:32px;font-size:12px" onclick="clearHomeSearch()">显示全部附近站点</button>
+      </div>
+    `;
+  }
+
+  return matched.map(st => {
+    const lineRowsHtml = st.lineRefs.map(lk => {
+      const ln = cd.lines[lk];
+      if (!ln) return '';
+      const stopOnLine = ln.stops.find(s => s.name === st.name);
+      const bus = stopOnLine ? nearestApproaching(ln, stopOnLine.order) : null;
+      const eta = bus && stopOnLine ? estimateEtaSec(ln, bus, stopOnLine.order) : -1;
+      const stopsAway = bus && stopOnLine ? Math.max(0, stopOnLine.order - bus.order) : -1;
+      const isReserved = state.commute.phase === 'WAITING'
+        && state.commute.stopName === st.name
+        && state.commute.watchedLineKeys.includes(lk);
+      const isGo = bus && ((eta > 0 && eta <= 180) || stopsAway <= 1);
+      const etaMain = bus
+        ? (bus.isArrived && stopsAway === 0 ? '到站' : (eta > 0 ? Math.max(1, Math.round(eta / 60)) + '<small>分</small>' : stopsAway + '<small>站</small>'))
+        : '待发';
+      const etaSub = bus
+        ? (stopsAway === 0 ? '即将进站' : (bus.clock ? bus.clock.slice(0, 5) + '到' : `还有${stopsAway}站`))
+        : (ln.nextDepartureFromStart ? ln.nextDepartureFromStart + '发' : '');
+      const subLine = bus
+        ? `${bus.plate} · ${stopsAway === 0 ? '即将进站' : '还有 ' + stopsAway + ' 站'}${bus.speed > 0 ? ' · ' + bus.speed.toFixed(0) + 'km/h' : ''}`
+        : `首末班 ${ln.firstTime || '--'}-${ln.lastTime || '--'}`;
+
+      return `
+        <div class="station-line-row ${isReserved ? 'reserved' : ''}" onclick="openLine('${lk}', ${stopOnLine?.order || 1})">
+          <span class="route-badge sm ${isReserved ? 'signal' : ''}">${ln.name}</span>
+          <div class="slr-info">
+            <div class="slr-dir">
+              <span>往 ${ln.endStop}</span>
+              ${isReserved ? '<span class="role-tag" style="margin-left:6px;vertical-align:1px">候车中</span>' : ''}
+            </div>
+            <div class="slr-sub">${subLine}</div>
+          </div>
+          <div class="slr-eta">
+            <div class="slr-eta-main num ${bus ? (isGo ? 'go' : '') : 'mute'}">${etaMain}</div>
+            <div class="slr-eta-sub num">${etaSub}</div>
+          </div>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ink-3)" stroke-width="2" style="flex:none"><path d="M9 6l6 6-6 6"/></svg>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="station-board">
+        <div class="station-board-head">
+          <div style="min-width:0">
+            <div class="station-board-title">
+              <span>${st.name}</span>
+              <span class="mini-tag num" style="background:var(--surface)">${fmtDist(st.distanceMeters)}</span>
+              ${st.metroTransfers.map(m => `<span class="mini-tag metro">${m}</span>`).join('')}
+            </div>
+            <div class="station-board-meta">${st.platforms[0].title} · 途经 ${st.lineRefs.length} 路车</div>
+          </div>
+          <button class="section-link" style="flex:none" onclick="openStop('${st.id}')">全站详情 ›</button>
+        </div>
+        <div class="station-line-list">${lineRowsHtml}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function onHomeStopInput(val) {
+  state.homeStopQuery = val;
+  const listEl = document.getElementById('nearbyStopsLedger');
+  const countEl = document.getElementById('nearbyStopsMeta');
+  const clearEl = document.getElementById('homeSearchClearBtn');
+  if (listEl) listEl.innerHTML = renderNearbyStopRowsHtml();
+  if (countEl) {
+    const cd = currentCityData();
+    countEl.textContent = val.trim() ? '搜索结果' : `展示前 ${Math.min(state.nearbyStopLimit, cd.stops.length)} / ${cd.stops.length} 站`;
+  }
+  if (clearEl) clearEl.style.display = val ? 'grid' : 'none';
+}
+
+function clearHomeSearch() {
+  state.homeStopQuery = '';
+  renderAll();
+}
+
+function viewHome() {
+  const city = currentCityObj();
+  const src = currentSourceObj();
+  const cd = currentCityData();
+
+  const lineEntries = Object.entries(cd.lines).filter(([lk]) => {
+    if (state.favGroup === '全部') return true;
+    const assigned = state.favLineTagMap[lk] || [];
+    return assigned.includes(state.favGroup);
+  });
+
+  const favRows = lineEntries.length ? lineEntries.map(([lk, ln]) => {
+    const defStopIdx = Math.min(ln.stops.length - 1, Math.max(1, Math.floor(ln.stops.length / 2) - 1));
+    const st = ln.stops[defStopIdx];
+    const bus = nearestApproaching(ln, st.order);
+    const eta = bus ? estimateEtaSec(ln, bus, st.order) : -1;
+    const stopsAway = bus ? Math.max(0, st.order - bus.order) : -1;
+    const isGo = bus && ((eta > 0 && eta <= 180) || stopsAway <= 1);
+    const assignedTags = state.favLineTagMap[lk] || [];
+    return `
+      <div class="ledger-row" style="cursor:pointer" onclick="openLine('${lk}', ${st.order})">
+        <span class="route-badge">${ln.name}</span>
+        <div class="row-main">
+          <div class="row-title">
+            <span>${st.name}</span>
+            <span style="font-size:11.5px;font-weight:500;color:var(--ink-3)">往 ${ln.endStop}</span>
+          </div>
+          <div class="row-sub">
+            ${bus ? `${bus.plate} · ${bus.speed.toFixed(0)}km/h${bus.clock ? ' · ' + bus.clock.slice(0,5) + '到' : ' · ' + lxLabel(bus.lx)}` : (ln.nextDepartureFromStart ? '下一班始发 ' + ln.nextDepartureFromStart : '暂无在途车辆')}
+          </div>
+          <div class="row-tags">
+            ${assignedTags.map(t => `<span class="mini-tag" style="background:var(--signal-tint);color:var(--signal-ink)">#${t}</span>`).join('')}
+            ${ln.firstTime ? `<span class="mini-tag">${ln.firstTime}-${ln.lastTime}</span>` : ''}
+            ${ln.price ? `<span class="mini-tag">票价 ${ln.price}</span>` : ''}
+            ${bus && bus.ac ? `<span class="mini-tag ac">空调车</span>` : ''}
+            ${bus && bus.capacity >= 0 ? crowdHtml(bus.capacity) : ''}
+          </div>
+        </div>
+        <div class="eta-col">
+          ${bus ? `
+            <div class="eta-big num ${isGo ? 'go' : ''}">${bus.isArrived && stopsAway === 0 ? '到站' : (eta > 0 ? Math.max(1, Math.round(eta/60)) + '<small>分</small>' : stopsAway + '<small>站</small>')}</div>
+            <div class="eta-sub">${stopsAway === 0 ? '即将进站' : `还有 ${stopsAway} 站`}</div>
+          ` : `<div class="eta-big mute">暂无车</div>`}
+        </div>
+      </div>
+    `;
+  }).join('') : `
+    <div style="padding:16px 14px;text-align:center">
+      <div style="font-size:13px;font-weight:600">「${state.favGroup}」标签下暂无线路</div>
+      <div style="font-size:11.5px;color:var(--ink-2);margin:3px 0 10px">点击「编辑标签」即可将常用线路归入此标签</div>
+      <button class="btn-secondary" style="height:32px;font-size:12px" onclick="openSheet('editTags')">编辑标签与归属</button>
+    </div>
+  `;
+
+  return `
+    <!-- Top Header: Left = City Picker, Right = 3 Data Sources -->
+    <div class="app-header">
+      <button class="city-trigger" onclick="openSheet('cityPicker')">
+        <span>${city.name}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <button class="source-pill" onclick="openSheet('sourcePicker')">
+        <span class="source-dot ${src.dot}"></span>
+        <span>${src.name}</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+    </div>
+
+    <!-- Full-width Home Search -->
+    <div class="home-search-wrap">
+      <svg class="home-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="homeStopSearch" class="home-search-input" value="${state.homeStopQuery}"
+             placeholder="搜站名或线路号（如 集英学校、1路），点线路看走向…"
+             oninput="onHomeStopInput(this.value)">
+      <button id="homeSearchClearBtn" class="home-search-clear" style="display:${state.homeStopQuery ? 'grid' : 'none'}" onclick="clearHomeSearch()">×</button>
+    </div>
+
+    ${cd.notices.length ? `
+      <button class="notice-strip" onclick="openSheet('notices')">
+        <strong>公交公告</strong>
+        <span>${cd.notices[0].title}：${cd.notices[0].content}</span>
+      </button>
+    ` : ''}
+
+    ${renderCommuterDock()}
+
+    <!-- Nearby Stops with Vertical Departure-Board Route Rows -->
+    <div class="section-head">
+      <h3>附近站点</h3>
+      <span id="nearbyStopsMeta" style="font-size:11.5px;color:var(--ink-2)">${state.homeStopQuery.trim() ? '搜索结果' : `展示前 ${Math.min(state.nearbyStopLimit, cd.stops.length)} / ${cd.stops.length} 站`}</span>
+    </div>
+    <div class="nearby-stops-stack" id="nearbyStopsLedger">${renderNearbyStopRowsHtml()}</div>
+
+    <!-- Frequent Commute with Editable Tags -->
+    <div class="section-head">
+      <h3>常用通勤</h3>
+      <button class="section-link" onclick="openSheet('editTags')">编辑标签</button>
+    </div>
+    <div class="group-chips">
+      <button class="g-chip ${state.favGroup === '全部' ? 'active' : ''}" onclick="state.favGroup='全部'; renderAll();">全部</button>
+      ${state.favTags.map(g => `
+        <button class="g-chip ${state.favGroup === g ? 'active' : ''}" onclick="state.favGroup='${g}'; renderAll();">${g}</button>
+      `).join('')}
+      <button class="g-chip add-tag" onclick="openSheet('editTags')">+ 编辑</button>
+    </div>
+    <div class="ledger">${favRows}</div>
+  `;
+}
+
+/* ---------- VIEW 2: STOP DETAIL (Step 2: Search/Filter which bus line at this stop -> Reserve!) ---------- */
+function renderStopLineRowsHtml() {
+  const cd = currentCityData();
+  const stop = currentStop();
+  const q = state.stopLineQuery.trim().toLowerCase();
+  const filteredRefs = stop.lineRefs.filter(lk => {
+    const ln = cd.lines[lk];
+    if (!ln) return false;
+    if (!q) return true;
+    return ln.name.toLowerCase().includes(q)
+      || ln.endStop.toLowerCase().includes(q)
+      || ln.stops.some(s => s.name.toLowerCase().includes(q));
+  });
+
+  if (!filteredRefs.length) {
+    return `
+      <div style="padding:18px 14px;text-align:center">
+        <div style="font-size:13px;font-weight:600">本站暂无匹配「${state.stopLineQuery}」的线路</div>
+        <div style="font-size:11.5px;color:var(--ink-2);margin-top:3px">可尝试清空关键词或切换对面站台方向</div>
+      </div>
+    `;
+  }
+
+  return filteredRefs.map(lk => {
+    const ln = cd.lines[lk];
+    const st = ln.stops.find(s => s.name === stop.name) || ln.stops[0];
+    const bus = nearestApproaching(ln, st.order);
+    const eta = bus ? estimateEtaSec(ln, bus, st.order) : -1;
+    const stopsAway = bus ? Math.max(0, st.order - bus.order) : -1;
+    const checked = state.stopCheckedLines.has(lk);
+    return `
+      <div class="ledger-row">
+        <button class="watch-check ${checked ? 'checked' : ''}" onclick="toggleStopLine('${lk}')" aria-label="勾选 ${ln.name}">
+          ${checked ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg>' : ''}
+        </button>
+        <span class="route-badge sm" onclick="openLine('${lk}', ${st.order})">${ln.name}</span>
+        <div class="row-main" onclick="openLine('${lk}', ${st.order})" style="cursor:pointer">
+          <div class="row-title">往 ${ln.endStop}</div>
+          <div class="row-sub">
+            ${bus ? `${bus.plate} · ${bus.speed.toFixed(0)}km/h${bus.clock ? ' · ' + bus.clock.slice(0,5) + '到' : ' · ' + lxLabel(bus.lx)}` : '暂无在途车辆'}
+          </div>
+          <div class="row-tags">
+            ${ln.firstTime ? `<span class="mini-tag">${ln.firstTime}-${ln.lastTime}</span>` : ''}
+            ${ln.price ? `<span class="mini-tag">票价 ${ln.price}</span>` : ''}
+            ${bus && bus.ac ? '<span class="mini-tag ac">空调车</span>' : ''}
+            ${bus && bus.capacity >= 0 ? crowdHtml(bus.capacity) : ''}
+          </div>
+        </div>
+        <div class="eta-col" onclick="openLine('${lk}', ${st.order})" style="cursor:pointer">
+          ${bus ? `
+            <div class="eta-big num ${stopsAway <= 1 || (eta > 0 && eta <= 180) ? 'go' : ''}">${eta > 0 ? Math.max(1, Math.round(eta/60)) + '<small>分</small>' : stopsAway + '<small>站</small>'}</div>
+            <div class="eta-sub">${stopsAway === 0 ? '即将进站' : `还有 ${stopsAway} 站`}</div>
+          ` : `<div class="eta-big mute">待发</div>`}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function onStopLineInput(val) {
+  state.stopLineQuery = val;
+  const box = document.getElementById('stopLinesLedger');
+  const clr = document.getElementById('stopSearchClearBtn');
+  const title = document.getElementById('stopLinesTitle');
+  if (box) box.innerHTML = renderStopLineRowsHtml();
+  if (clr) clr.style.display = val ? 'grid' : 'none';
+  if (title) {
+    const cd = currentCityData();
+    const stop = currentStop();
+    const q = val.trim().toLowerCase();
+    const cnt = q ? stop.lineRefs.filter(lk => {
+      const ln = cd.lines[lk];
+      return ln && (ln.name.toLowerCase().includes(q) || ln.endStop.toLowerCase().includes(q) || ln.stops.some(s => s.name.toLowerCase().includes(q)));
+    }).length : stop.lineRefs.length;
+    title.textContent = q ? `匹配线路（${cnt} / ${stop.lineRefs.length}条）` : `本站途经线路（${stop.lineRefs.length}条）`;
+  }
+}
+
+function viewStopDetail() {
+  const stop = currentStop();
+  const platHtml = stop.platforms.map((p, i) => `
+    <button class="plat-tab ${state.selectedPlatformIdx === i ? 'active' : ''}" onclick="state.selectedPlatformIdx=${i}; renderAll();">
+      <b>${p.title}</b>
+      <span>${p.desc}</span>
+    </button>
+  `).join('');
+
+  return `
+    <div class="sub-nav">
+      <button class="icon-btn" onclick="state.view='home'; renderAll();">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="sub-nav-title">
+        <h2>${stop.name}</h2>
+        <p>距您 ${fmtDist(stop.distanceMeters)} · 在本站搜索并勾选要等的车</p>
+      </div>
+    </div>
+
+    <!-- Step 2: Search which bus line at this stop -->
+    <div class="stop-filter-wrap">
+      <svg class="home-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="stopLineSearch" class="stop-filter-input" value="${state.stopLineQuery}"
+             placeholder="在「${stop.name}」搜哪路车或目的地（如 1路、火车站）"
+             oninput="onStopLineInput(this.value)">
+      <button id="stopSearchClearBtn" class="home-search-clear" style="display:${state.stopLineQuery ? 'grid' : 'none'}" onclick="state.stopLineQuery=''; renderAll();">×</button>
+    </div>
+
+    <div class="platform-tabs">${platHtml}</div>
+
+    ${stop.metroTransfers.length ? `
+      <div style="padding:0 16px 10px;display:flex;gap:6px;flex-wrap:wrap">
+        ${stop.metroTransfers.map(m => `<span class="mini-tag metro" style="font-size:11.5px;padding:3px 8px">地铁换乘 · ${m}</span>`).join('')}
+      </div>
+    ` : ''}
+
+    <div class="alert-rule-strip">
+      <div class="alert-rule-label">
+        <span>候车震动提醒时机</span>
+        <span style="color:var(--signal);font-weight:700">${waitRuleLabel()}</span>
+      </div>
+      <div class="rule-pills">
+        <button class="rule-pill ${state.waitAlertMode === 'minutes' ? 'active' : ''}" onclick="state.waitAlertMode='minutes'; renderAll();">前 ${state.waitBeforeMinutes} 分钟震</button>
+        <button class="rule-pill ${state.waitAlertMode === '2stops' ? 'active' : ''}" onclick="state.waitAlertMode='2stops'; renderAll();">提前 2 站</button>
+        <button class="rule-pill ${state.waitAlertMode === 'arrived' ? 'active' : ''}" onclick="state.waitAlertMode='arrived'; renderAll();">进站即震</button>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <h3 id="stopLinesTitle">本站途经线路（${stop.lineRefs.length}条）</h3>
+      <button class="section-link" onclick="selectAllStopLines()">全选一起等</button>
+    </div>
+    <div class="ledger" id="stopLinesLedger">${renderStopLineRowsHtml()}</div>
+  `;
+}
+
+/* ---------- VIEW 3: LINE DETAIL ---------- */
+function viewLineDetail() {
+  const src = currentSourceObj();
+  const ln = currentLine();
+  const targetStop = ln.stops[state.targetStopOrder - 1] || ln.stops[0];
+  const isRidingThis = state.commute.phase === 'RIDING' && state.commute.boardedLineKey === state.selectedLineKey;
+  const lockedBus = isRidingThis ? ln.buses.find(b => b.busId === state.commute.lockedBusId) : null;
+  const focusBus = lockedBus || nearestApproaching(ln, targetStop.order);
+  const eta = focusBus ? estimateEtaSec(ln, focusBus, targetStop.order) : -1;
+  const stopsAway = focusBus ? Math.max(0, targetStop.order - focusBus.order) : -1;
+  const dist = focusBus ? calcDistanceToStop(ln, focusBus, targetStop.order) : null;
+
+  let bodyHtml = '';
+  if (state.lineSubTab === 'rail') bodyHtml = renderLineRail(ln, targetStop.order, isRidingThis, lockedBus);
+  else if (state.lineSubTab === 'vehicles') bodyHtml = renderLineVehicleList(ln, targetStop.order, lockedBus);
+  else bodyHtml = renderLineTrack(ln, targetStop.order, lockedBus);
+
+  return `
+    <div class="sub-nav">
+      <button class="icon-btn" onclick="state.view='home'; renderAll();">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="sub-nav-title">
+        <h2>${ln.name} · ${src.name}</h2>
+        <p>${ln.operatingState === 'RUNNING' ? '正常运营中' : ln.operatingState} · 共 ${ln.stops.length} 站 · 在途 ${ln.buses.length} 辆</p>
+      </div>
+      <button class="icon-btn" title="定时通勤提醒" onclick="openSheet('schedule')">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M5 3L2 6M22 6l-3-3"/></svg>
+      </button>
+    </div>
+
+    <div class="line-banner">
+      <div class="line-dir-row">
+        <div class="line-endpoints">
+          <span>${ln.startStop}</span>
+          <span style="color:var(--ink-3);font-weight:400">至</span>
+          <span>${ln.endStop}</span>
+        </div>
+        <button class="swap-btn" onclick="swapDirectionDemo()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+          换向 (${ln.direction === 0 ? '上行' : '下行'})
+        </button>
+      </div>
+      <div class="line-meta-grid">
+        <div class="meta-cell">
+          <span>首末班时间</span>
+          <strong class="num">${ln.firstTime || '--'} - ${ln.lastTime || '--'}</strong>
+        </div>
+        <div class="meta-cell">
+          <span>票价</span>
+          <strong>${ln.price || '未标明'}${ln.acPrice ? ' / ' + ln.acPrice : ''}</strong>
+        </div>
+        <div class="meta-cell clickable" onclick="openSheet('timetable')">
+          <span>始发时刻表 ›</span>
+          <strong class="num">${ln.nextDepartureFromStart ? '下班 ' + ln.nextDepartureFromStart : '查看班次'}</strong>
+        </div>
+      </div>
+      ${ln.airConfig ? `<div style="margin-top:6px;font-size:11px;color:var(--ink-3)">${ln.airConfig}</div>` : ''}
+    </div>
+
+    <div class="line-arrival-card ${isRidingThis ? 'ride-mode' : ''}">
+      <div class="lac-top">
+        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${isRidingThis ? `已锁 ${lockedBus.plate} · 下车站：` : '候车站：'}<b style="color:var(--ink)">${targetStop.name}</b></span>
+        <span class="num" style="flex:none;margin-left:6px">第 ${targetStop.order} 站</span>
+      </div>
+      <div class="lac-main">
+        <div class="lac-eta num ${(!focusBus || (focusBus.isArrived && stopsAway === 0)) ? 'text-mode' : ''}">
+          ${focusBus ? (focusBus.isArrived && stopsAway === 0 ? '已到站' : (eta > 0 ? Math.max(1, Math.round(eta/60)) + '<small>分钟</small>' : (stopsAway === 0 ? '即将到站' : stopsAway + '<small>站</small>'))) : '暂无车'}
+        </div>
+        <div class="lac-secondary">
+          ${focusBus ? `
+            <b>还有 ${stopsAway} 站 · ${fmtDist(dist)}</b>
+            <span>${focusBus.clock && !isRidingThis ? '预计 ' + focusBus.clock.slice(0,5) + ' 到' : lxLabel(focusBus.lx)} · ${focusBus.speed.toFixed(1)} km/h</span>
+          ` : `<span>${ln.nextDepartureFromStart ? '始发下一班 ' + ln.nextDepartureFromStart : '当前无接近车辆'}</span>`}
+        </div>
+      </div>
+      ${isRidingThis ? `
+        <div class="rule-pills" style="margin-top:10px">
+          <button class="rule-pill ${state.commute.alertMode === 'minutes' ? 'active ride' : ''}" onclick="setRideAlertMode('minutes')">前 ${state.commute.alertMinutes} 分钟震</button>
+          <button class="rule-pill ${state.commute.alertMode === '1stop' ? 'active ride' : ''}" onclick="setRideAlertMode('1stop')">提前 1 站震</button>
+          <button class="rule-pill ${state.commute.alertMode === '2stops' ? 'active ride' : ''}" onclick="setRideAlertMode('2stops')">提前 2 站震</button>
+        </div>
+      ` : `
+        <div class="rule-pills" style="margin-top:10px">
+          <button class="rule-pill ${state.waitAlertMode === 'minutes' ? 'active' : ''}" onclick="state.waitAlertMode='minutes'; if(state.commute.phase==='WAITING'){state.commute.alertMode='minutes';state.commute.alertTriggered=false;} renderAll();">前 ${state.waitBeforeMinutes} 分钟震</button>
+          <button class="rule-pill ${state.waitAlertMode === '2stops' ? 'active' : ''}" onclick="state.waitAlertMode='2stops'; if(state.commute.phase==='WAITING'){state.commute.alertMode='2stops';state.commute.alertTriggered=false;} renderAll();">提前 2 站震</button>
+          <button class="rule-pill ${state.waitAlertMode === 'arrived' ? 'active' : ''}" onclick="state.waitAlertMode='arrived'; if(state.commute.phase==='WAITING'){state.commute.alertMode='arrived';state.commute.alertTriggered=false;} renderAll();">进站即震</button>
+        </div>
+      `}
+    </div>
+
+    <div class="seg-switch">
+      <button class="seg-btn ${state.lineSubTab === 'rail' ? 'active' : ''}" onclick="state.lineSubTab='rail'; renderAll();">实时走向条</button>
+      <button class="seg-btn ${state.lineSubTab === 'vehicles' ? 'active' : ''}" onclick="state.lineSubTab='vehicles'; renderAll();">全线车辆 (${ln.buses.length})</button>
+      <button class="seg-btn ${state.lineSubTab === 'track' ? 'active' : ''}" onclick="state.lineSubTab='track'; renderAll();">线路轨迹</button>
+    </div>
+
+    ${bodyHtml}
+  `;
+}
+
+function renderLineRail(ln, targetOrder, isRidingThis, lockedBus) {
+  let html = '<div class="rail-ledger">';
+  ln.stops.forEach((st, idx) => {
+    const isFirst = idx === 0;
+    const isLast = idx === ln.stops.length - 1;
+    const isTarget = st.order === targetOrder;
+    const arrivedHere = ln.buses.filter(b => b.order === st.order && b.isArrived);
+    const approachingHere = ln.buses.filter(b => b.order === st.order && !b.isArrived);
+
+    approachingHere.forEach(b => {
+      const isLocked = lockedBus && lockedBus.busId === b.busId;
+      html += `
+        <div class="rail-between-bus ${isLocked ? 'locked' : ''}" onclick="openBusTelemetry('${b.busId}')">
+          <span>
+            <span class="plate-pill ${b.isEv ? 'ev' : ''}">${b.plate}</span>
+            <b>${isLocked ? '我乘坐' : lxLabel(b.lx)}</b>
+            <span class="num">${Math.round(b.progress * 100)}%</span>
+          </span>
+          <span class="num" style="color:var(--ink-2)">${b.speed.toFixed(0)} km/h · 详情 ›</span>
+        </div>
+      `;
+    });
+
+    const segClass = isRidingThis && lockedBus && st.order >= lockedBus.order && st.order <= targetOrder
+      ? 'ride-seg'
+      : (!isRidingThis && st.order <= targetOrder ? 'active-seg' : '');
+
+    html += `
+      <div class="rail-stop ${isFirst ? 'first' : ''} ${isLast ? 'last' : ''} ${segClass} ${isTarget ? (isRidingThis ? 'target-alight' : 'target-wait') : ''}"
+           onclick="setAlightStop(${st.order})">
+        <div class="rail-ord">${st.order}</div>
+        <div class="rail-spine"><div class="rail-node"></div></div>
+        <div class="rail-stop-info">
+          <div class="rail-stop-name">
+            <span>${st.name}</span>
+            ${isTarget ? `<span class="role-tag ${isRidingThis ? 'alight' : ''}">${isRidingThis ? '预约下车站' : '当前候车站'}</span>` : ''}
+            ${st.statusNote ? `<span class="mini-tag note">${st.statusNote}</span>` : ''}
+            ${(st.metros || []).map(m => `<span class="mini-tag metro">${m}</span>`).join('')}
+          </div>
+          <div class="rail-stop-sub">${st.staDis > 0 ? `至下一站 ${fmtDist(st.staDis)}` : '终点站'}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:3px;align-items:flex-end">
+          ${arrivedHere.map(b => `
+            <span class="bus-chip-on-rail ${lockedBus && lockedBus.busId === b.busId ? 'locked' : 'arrived'}" onclick="event.stopPropagation(); openBusTelemetry('${b.busId}')">
+              ${b.plate} · 进站
+            </span>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderLineVehicleList(ln, targetOrder, lockedBus) {
+  if (!ln.buses.length) {
+    return `<div class="ledger"><div class="ledger-row"><div class="row-main"><div class="row-title">当前线路暂无在途车辆</div><div class="row-sub">${ln.depDesc}</div></div></div></div>`;
+  }
+  const rows = ln.buses.map(b => {
+    const dist = calcDistanceToStop(ln, b, targetOrder);
+    const eta = estimateEtaSec(ln, b, targetOrder);
+    const isLocked = lockedBus && lockedBus.busId === b.busId;
+    const stopName = ln.stops[b.order - 1]?.name || '';
+    return `
+      <div class="ledger-row" onclick="openBusTelemetry('${b.busId}')" style="cursor:pointer">
+        <div class="row-main">
+          <div class="row-title">
+            <span class="plate-pill ${b.isEv ? 'ev' : ''}">${b.plate}</span>
+            <span style="font-size:12px;color:var(--ink-2)">车号 #${b.busId}</span>
+            ${isLocked ? '<span class="role-tag alight">我乘坐</span>' : ''}
+            ${b.ac ? '<span class="mini-tag ac">空调</span>' : ''}
+            ${crowdHtml(b.capacity)}
+          </div>
+          <div class="row-sub">
+            ${b.isArrived ? `已停靠 ${stopName}` : `正开往 ${stopName}（行程 ${Math.round(b.progress*100)}%）`} · ${lxLabel(b.lx)}
+          </div>
+          <div class="row-tags">
+            <span class="mini-tag num">车速 ${b.speed.toFixed(1)} km/h</span>
+            <span class="mini-tag num">方向 ${bearingDir(b.bearing)} ${b.bearing}°</span>
+            <span class="mini-tag num">${b.sjSecAgo}秒前更新</span>
+          </div>
+        </div>
+        <div class="eta-col">
+          <div class="eta-big num ${b.order <= targetOrder ? 'go' : 'mute'}">
+            ${b.order > targetOrder ? '已过站' : (eta > 0 ? Math.max(1, Math.round(eta/60)) + '<small>分</small>' : (targetOrder - b.order) + '<small>站</small>')}
+          </div>
+          <div class="eta-sub">${dist != null ? fmtDist(dist) : ''}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+  return `<div class="ledger">${rows}</div>`;
+}
+
+function renderLineTrack(ln, targetOrder, lockedBus) {
+  const pts = ln.trackPoints || [];
+  const poly = pts.map(p => p.join(',')).join(' ');
+  const stopDots = ln.stops.map((st, idx) => {
+    const p = pts[Math.min(pts.length - 1, Math.round(idx / Math.max(1, ln.stops.length - 1) * (pts.length - 1)))];
+    const isTarget = st.order === targetOrder;
+    const anchor = p[0] > 235 ? 'end' : (p[0] < 90 ? 'start' : 'middle');
+    const dx = anchor === 'end' ? -10 : (anchor === 'start' ? 10 : 0);
+    const dy = (idx === 0) ? 20 : (isTarget ? 22 : (p[1] < 60 ? 22 : 18));
+    return `
+      <g onclick="setAlightStop(${st.order})" style="cursor:pointer">
+        <circle cx="${p[0]}" cy="${p[1]}" r="${isTarget ? 7 : 4}" fill="${isTarget ? 'var(--signal)' : 'var(--surface)'}" stroke="var(--rail)" stroke-width="2"/>
+        ${(isTarget || idx === 0 || idx === ln.stops.length - 1) ? `<text x="${p[0] + dx}" y="${p[1] + dy}" text-anchor="${anchor}" font-size="10.5" font-weight="700" fill="var(--ink)">${st.name}</text>` : ''}
+      </g>
+    `;
+  }).join('');
+
+  const busDots = ln.buses.map((b, bIdx) => {
+    const ratio = ((b.order - 1) + (b.isArrived ? 0 : b.progress - 1)) / Math.max(1, ln.stops.length - 1);
+    const clamped = Math.max(0, Math.min(1, ratio));
+    const fi = clamped * (pts.length - 1);
+    const i0 = Math.floor(fi), i1 = Math.min(pts.length - 1, i0 + 1), t = fi - i0;
+    const x = pts[i0][0] + (pts[i1][0] - pts[i0][0]) * t;
+    const y = pts[i0][1] + (pts[i1][1] - pts[i0][1]) * t;
+    const isLocked = lockedBus && lockedBus.busId === b.busId;
+    const shortTag = b.busId.length > 6 ? b.busId.slice(-5) : b.busId;
+    const tagW = Math.max(36, shortTag.length * 7 + 12);
+    const tagYOffset = bIdx % 2 === 0 ? -24 : -40;
+    const clampedX = Math.max(tagW / 2 + 4, Math.min(336 - tagW / 2, x));
+    return `
+      <g onclick="openBusTelemetry('${b.busId}')" style="cursor:pointer">
+        <circle cx="${x}" cy="${y}" r="9" fill="${isLocked ? 'var(--rail)' : 'var(--alert)'}" opacity="0.22"/>
+        <circle cx="${x}" cy="${y}" r="5" fill="${isLocked ? 'var(--rail)' : 'var(--alert)'}" stroke="#fff" stroke-width="1.5"/>
+        <line x1="${x}" y1="${y - 5}" x2="${clampedX}" y2="${y + tagYOffset + 15}" stroke="var(--ink)" stroke-width="1" opacity="0.45"/>
+        <rect x="${clampedX - tagW / 2}" y="${y + tagYOffset}" width="${tagW}" height="15" rx="4" fill="var(--ink)"/>
+        <text x="${clampedX}" y="${y + tagYOffset + 11}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--surface)">${shortTag}</text>
+      </g>
+    `;
+  }).join('');
+
+  return `
+    <div class="track-canvas-wrap">
+      <svg class="track-svg" viewBox="0 0 340 290">
+        <defs>
+          <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="var(--rule)" stroke-width="0.6"/>
+          </pattern>
+        </defs>
+        <rect width="340" height="290" fill="url(#grid)"/>
+        <polyline points="${poly}" fill="none" stroke="var(--rail)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+        ${stopDots}
+        ${busDots}
+      </svg>
+      <div class="track-legend">
+        <span>点击车辆或站点可查看详情 / 切换目标站</span>
+        <span class="num" style="white-space:nowrap;flex:none">${pts.length} 个轨迹点</span>
+      </div>
+    </div>
+  `;
+}
+
+/* ---------- VIEW 4: COMMUTE ROUTES (Supports Creating New Multi-Leg Routes!) ---------- */
+function viewRoutes() {
+  const city = currentCityObj();
+  const routesHtml = state.commuteRoutes.map(r => `
+    <div class="ledger" style="padding:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px">
+        <div style="min-width:0">
+          <strong style="font-size:15px">${r.name}</strong>
+          <span class="mini-tag" style="margin-left:6px">${r.group}</span>
+        </div>
+        <div style="display:flex;gap:6px;flex:none">
+          <button class="btn-primary" style="flex:none;height:30px;padding:0 11px;font-size:12px" onclick="startCommuteRoute('${r.id}')">开启护航</button>
+          <button class="btn-secondary" style="height:30px;padding:0 9px;font-size:12px" onclick="deleteCommuteRoute('${r.id}')">删除</button>
+        </div>
+      </div>
+      ${r.legs.map((leg, i) => `
+        <div style="padding:8px 10px;border-radius:10px;background:var(--surface-sub);margin-top:6px;font-size:12.5px">
+          <div style="display:flex;justify-content:space-between">
+            <b>第 ${i+1} 程 · ${Array.isArray(leg.lines) ? leg.lines.join(' / ') : leg.lines}</b>
+            <span style="color:var(--signal);font-weight:700">${leg.eta || '实时联动'}</span>
+          </div>
+          <div style="color:var(--ink-2);margin-top:2px">${leg.from} → ${leg.to}${leg.stops ? `（共 ${leg.stops} 站）` : ''}</div>
+        </div>
+      `).join('')}
+    </div>
+  `).join('');
+
+  const schedHtml = state.scheduledReminders.map(s => `
+    <div class="ledger-row">
+      <div class="row-main">
+        <div class="row-title">
+          <span class="num" style="font-size:18px;font-weight:800">${s.time}</span>
+          <span>${s.line}</span>
+        </div>
+        <div class="row-sub">${s.repeat} · ${s.autoTrack ? '到点自动开启预约跟车' : '到点发实时到站通知'}</div>
+      </div>
+      <button class="rule-pill ${s.enabled ? 'active' : ''}" style="flex:none;width:54px;height:28px" onclick="toggleReminder('${s.id}')">${s.enabled ? '已开' : '已关'}</button>
+    </div>
+  `).join('');
+
+  return `
+    <div class="app-header">
+      <span class="city-trigger">通勤路线</span>
+      <button class="btn-primary" style="flex:none;height:32px;padding:0 12px;font-size:12.5px" onclick="openSheet('newRoute')">+ 新建多段路线</button>
+    </div>
+
+    <div class="section-head">
+      <h3>多段通勤方案（${city.name} · ${state.commuteRoutes.length}条）</h3>
+    </div>
+    ${routesHtml || `
+      <div class="ledger" style="padding:20px;text-align:center">
+        <div style="font-size:13.5px;font-weight:600">还没有保存多段通勤路线</div>
+        <div style="font-size:12px;color:var(--ink-2);margin:4px 0 12px">把每天上下班的候车站、换乘站与备选线路存成方案，一键护航</div>
+        <button class="btn-primary" style="height:36px;padding:0 16px;font-size:13px" onclick="openSheet('newRoute')">新建第一条通勤路线</button>
+      </div>
+    `}
+
+    <div class="section-head">
+      <h3>定时通勤提醒</h3>
+      <button class="section-link" onclick="openSheet('schedule')">+ 新增提醒</button>
+    </div>
+    <div class="ledger">${schedHtml}</div>
+  `;
+}
+
+/* ---------- VIEW 5: SETTINGS (Nearby Limit + Alight Pre-Minutes; NO technical diagnostics card!) ---------- */
+function viewMore() {
+  const src = currentSourceObj();
+  return `
+    <div class="app-header">
+      <span class="city-trigger">设置</span>
+    </div>
+
+    <div class="section-head"><h3>通勤与震动预约</h3></div>
+    <div class="ledger">
+      <div class="ledger-row">
+        <div class="row-main">
+          <div class="row-title">下车前多少分钟震动提醒</div>
+          <div class="row-sub">上车锁车并预约下车站后，提前震动提醒准备下车</div>
+        </div>
+        <button class="section-link" onclick="openSheet('alightRule')">前 ${state.alightBeforeMinutes} 分钟 ›</button>
+      </div>
+      <div class="ledger-row">
+        <div class="row-main">
+          <div class="row-title">候车震动提醒时机</div>
+          <div class="row-sub">在站点预约等车时，车辆临近自动震动提醒</div>
+        </div>
+        <button class="section-link" onclick="openSheet('waitRule')">${waitRuleLabel()} ›</button>
+      </div>
+      <div class="ledger-row">
+        <div class="row-main">
+          <div class="row-title">锁屏实时进展 / 焦点通知</div>
+          <div class="row-sub">锁屏直接显示到站分钟与一键「我上车了」按钮</div>
+        </div>
+        <button class="rule-pill ${state.lockScreenPublic ? 'active' : ''}" style="flex:none;width:54px;height:28px" onclick="state.lockScreenPublic=!state.lockScreenPublic; renderAll();">${state.lockScreenPublic ? '开启' : '隐藏'}</button>
+      </div>
+    </div>
+
+    <div class="section-head"><h3>首页与数据源偏好</h3></div>
+    <div class="ledger">
+      <div class="ledger-row">
+        <div class="row-main">
+          <div class="row-title">附近站点显示上限</div>
+          <div class="row-sub">控制首页「附近站点」最多展示多少个周边站</div>
+        </div>
+        <div class="stepper">
+          <button onclick="adjustNearbyLimit(-1)" aria-label="减少">−</button>
+          <span>${state.nearbyStopLimit} 站</span>
+          <button onclick="adjustNearbyLimit(1)" aria-label="增加">+</button>
+        </div>
+      </div>
+      <div class="ledger-row">
+        <div class="row-main">
+          <div class="row-title">实时公交数据源</div>
+          <div class="row-sub">在车来了、掌上公交、公交e出行之间随时切换</div>
+        </div>
+        <button class="section-link" onclick="openSheet('sourcePicker')">${src.name} ›</button>
+      </div>
+      <div class="ledger-row">
+        <div class="row-main">
+          <div class="row-title">默认乘车码</div>
+          <div class="row-sub">点击首页悬浮「乘车码」直达的刷码平台</div>
+        </div>
+        <button class="section-link" onclick="openSheet('transitCode')">${state.transitCodePlatform} ›</button>
+      </div>
+    </div>
+  `;
+}
+
+/* ==========================================================================
+   SHEETS (City Picker / 3-Source Picker / New Multi-Leg Route / Bus Telemetry / Rules / Timetable)
+   ========================================================================== */
+function openBusTelemetry(busId) {
+  const ln = currentLine();
+  const b = ln.buses.find(x => x.busId === busId);
+  if (!b) return;
+  const dist = calcDistanceToStop(ln, b, state.targetStopOrder);
+  const eta = estimateEtaSec(ln, b, state.targetStopOrder);
+  const stopName = ln.stops[b.order - 1]?.name || '';
+  showSheetHtml(`
+    <div class="sheet-handle"></div>
+    <div class="sheet-title">
+      <span style="display:inline-flex;align-items:center;gap:8px">
+        <span class="plate-pill ${b.isEv ? 'ev' : ''}" style="font-size:14px;padding:3px 9px">${b.plate}</span>
+        <span>${ln.name} · 车号 #${b.busId}</span>
+      </span>
+      <button onclick="closeSheet()" style="color:var(--ink-3);font-size:13px">关闭</button>
+    </div>
+    <div class="kv-grid">
+      <div class="kv-box"><span>当前位置与状态</span><strong>${b.isArrived ? '已进站 ' : '开往 '}${stopName}（${lxLabel(b.lx)}）</strong></div>
+      <div class="kv-box"><span>距目标站预计 / 距离</span><strong class="num">${eta >= 0 ? Math.max(1, Math.round(eta/60)) + '分钟' : '已过站'}${dist != null ? ' · ' + fmtDist(dist) : ''}</strong></div>
+      <div class="kv-box"><span>实时车速</span><strong class="num">${b.speed.toFixed(1)} km/h</strong></div>
+      <div class="kv-box"><span>行驶方向</span><strong class="num">${bearingDir(b.bearing)}向 (${b.bearing}°)</strong></div>
+      <div class="kv-box"><span>车厢舒适度 / 空调</span><strong>${b.capacity >= 0 ? ['舒适','适中','拥挤'][b.capacity] : '未上报'} · ${b.ac ? '空调车' : '普通车'}</strong></div>
+      <div class="kv-box"><span>定位更新 / 预计到站</span><strong class="num">${b.sjSecAgo}秒前${b.clock ? ' · ' + b.clock.slice(0,5) : ''}</strong></div>
+    </div>
+    <button class="btn-primary ride" style="width:100%" onclick="confirmBoardBus('${state.selectedLineKey}', '${b.busId}')">我在这辆车上 · 开启下车震动预约</button>
+  `);
+}
+
+function openChooseBoardedSheet(candidates) {
+  const rows = candidates.map(item => `
+    <button class="ledger-row" onclick="confirmBoardBus('${item.lineKey}', '${item.bus.busId}')">
+      <span class="route-badge signal">${item.line.name}</span>
+      <div class="row-main">
+        <div class="row-title">
+          <span>往 ${item.line.endStop}</span>
+          <span class="plate-pill ${item.bus.isEv ? 'ev' : ''}">${item.bus.plate}</span>
+        </div>
+        <div class="row-sub">${lxLabel(item.bus.lx)} · ${item.bus.speed.toFixed(0)} km/h · 车号 #${item.bus.busId}</div>
+      </div>
+      <span class="section-link">选这辆 ›</span>
+    </button>
+  `).join('');
+  showSheetHtml(`
+    <div class="sheet-handle"></div>
+    <div class="sheet-title"><span>上了哪辆车？</span><button onclick="closeSheet()" style="color:var(--ink-3);font-size:13px">取消</button></div>
+    <p style="font-size:12.5px;color:var(--ink-2);margin-bottom:10px">当前站台有多路预约车同时临近，请选择您实际乘坐的那辆，随后自动进入下车震动提醒模式。</p>
+    <div class="ledger" style="margin:0">${rows}</div>
+  `);
+}
+
+function renderNewRouteSheet() {
+  const d = state.newRouteDraft;
+  const cd = currentCityData();
+  const stopOptions = cd.stops.map(s => s.name);
+  const allStopNames = [...new Set([...stopOptions, ...Object.values(cd.lines).flatMap(l => l.stops.map(s => s.name))])];
+
+  const legsHtml = d.legs.map((leg, i) => `
+    <div class="leg-editor">
+      <div class="leg-editor-head">
+        <span>第 ${i + 1} 程</span>
+        ${d.legs.length > 1 ? `<button style="color:var(--alert);font-size:12px" onclick="removeDraftLeg(${i})">移除</button>` : ''}
+      </div>
+      <div class="leg-grid">
+        <div>
+          <label class="form-label">上车站</label>
+          <select class="form-select" onchange="state.newRouteDraft.legs[${i}].from=this.value">
+            ${allStopNames.map(n => `<option value="${n}" ${n === leg.from ? 'selected' : ''}>${n}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="form-label">下车站</label>
+          <select class="form-select" onchange="state.newRouteDraft.legs[${i}].to=this.value">
+            ${allStopNames.map(n => `<option value="${n}" ${n === leg.to ? 'selected' : ''}>${n}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="form-label">本程可选线路（支持多路一起等，斜杠分隔）</label>
+        <input class="form-input" value="${leg.lines}" oninput="state.newRouteDraft.legs[${i}].lines=this.value" placeholder="如：1路 / 24路">
+      </div>
+    </div>
+  `).join('');
+
+  showSheetHtml(`
+    <div class="sheet-handle"></div>
+    <div class="sheet-title"><span>新建多段通勤路线</span><button onclick="closeSheet()" style="color:var(--ink-3);font-size:13px">取消</button></div>
+    <div class="form-group">
+      <label class="form-label">路线名称</label>
+      <input class="form-input" value="${d.name}" oninput="state.newRouteDraft.name=this.value" placeholder="例如：晚高峰回家、去火车站">
+    </div>
+    <div class="form-group">
+      <label class="form-label">通勤分组</label>
+      <div class="rule-pills">
+        ${['上班','回家','周末'].map(g => `
+          <button class="rule-pill ${d.group === g ? 'active' : ''}" onclick="state.newRouteDraft.group='${g}'; renderNewRouteSheet();">${g}</button>
+        `).join('')}
+      </div>
+    </div>
+    ${legsHtml}
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn-secondary" onclick="addDraftLeg()">+ 加一段换乘</button>
+      <button class="btn-primary" onclick="saveNewRoute()">保存通勤路线</button>
+    </div>
+  `);
+}
+
+function renderEditTagsSheet() {
+  const cd = currentCityData();
+  const tagRows = state.favTags.map((tag, idx) => `
+    <div class="tag-edit-row">
+      <input class="tag-edit-input" value="${tag}" onchange="renameFavTag(${idx}, this.value)" aria-label="编辑标签名">
+      <button class="btn-secondary" style="height:30px;padding:0 9px;font-size:12px;color:var(--alert)" onclick="deleteFavTag(${idx})">删除</button>
+    </div>
+  `).join('');
+
+  const lineAssignRows = Object.entries(cd.lines).map(([lk, ln]) => {
+    const assigned = state.favLineTagMap[lk] || [];
+    return `
+      <div style="padding:9px 12px;border-top:1px solid var(--rule)">
+        <div style="font-size:13px;font-weight:700;margin-bottom:6px">${ln.name} <span style="font-weight:500;color:var(--ink-2)">往 ${ln.endStop}</span></div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+          ${state.favTags.map(t => {
+            const on = assigned.includes(t);
+            return `<button class="g-chip ${on ? 'active' : ''}" style="height:26px;font-size:11.5px;padding:0 10px" onclick="toggleLineFavTag('${lk}', '${t}')">${on ? '✓ ' : '+ '}${t}</button>`;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  showSheetHtml(`
+    <div class="sheet-handle"></div>
+    <div class="sheet-title"><span>编辑「常用通勤」标签</span><button onclick="closeSheet(); renderAll();" style="color:var(--signal);font-size:13px;font-weight:700">完成</button></div>
+
+    <div class="form-group">
+      <label class="form-label">新增自定义标签</label>
+      <div style="display:flex;gap:8px">
+        <input id="newTagInput" class="form-input" placeholder="如：加班、接送、高铁站">
+        <button class="btn-primary" style="flex:none;height:38px;padding:0 14px;font-size:13px" onclick="addFavTag()">添加</button>
+      </div>
+    </div>
+
+    <label class="form-label">已有标签（点击输入框可直接重命名）</label>
+    <div class="ledger" style="margin:0 0 12px">
+      ${tagRows || '<div style="padding:12px;font-size:12px;color:var(--ink-2)">暂无自定义标签，请在上方添加</div>'}
+    </div>
+
+    <label class="form-label">常用线路标签归属（点选切换）</label>
+    <div class="ledger" style="margin:0">
+      ${lineAssignRows}
+    </div>
+  `);
+}
+
+function addFavTag() {
+  const input = document.getElementById('newTagInput');
+  const val = (input?.value || '').trim();
+  if (!val || val === '全部' || state.favTags.includes(val)) return;
+  state.favTags.push(val);
+  renderEditTagsSheet();
+  renderPhoneViewport();
+}
+
+function renameFavTag(idx, newVal) {
+  const oldVal = state.favTags[idx];
+  const trimmed = (newVal || '').trim();
+  if (!trimmed || trimmed === '全部' || trimmed === oldVal || state.favTags.includes(trimmed)) {
+    renderEditTagsSheet();
+    return;
+  }
+  state.favTags[idx] = trimmed;
+  if (state.favGroup === oldVal) state.favGroup = trimmed;
+  for (const lk of Object.keys(state.favLineTagMap)) {
+    state.favLineTagMap[lk] = state.favLineTagMap[lk].map(t => t === oldVal ? trimmed : t);
+  }
+  renderEditTagsSheet();
+  renderPhoneViewport();
+}
+
+function deleteFavTag(idx) {
+  const removed = state.favTags[idx];
+  state.favTags.splice(idx, 1);
+  if (state.favGroup === removed) state.favGroup = '全部';
+  for (const lk of Object.keys(state.favLineTagMap)) {
+    state.favLineTagMap[lk] = state.favLineTagMap[lk].filter(t => t !== removed);
+  }
+  renderEditTagsSheet();
+  renderPhoneViewport();
+}
+
+function toggleLineFavTag(lineKey, tag) {
+  const cur = state.favLineTagMap[lineKey] || [];
+  if (cur.includes(tag)) state.favLineTagMap[lineKey] = cur.filter(t => t !== tag);
+  else state.favLineTagMap[lineKey] = [...cur, tag];
+  renderEditTagsSheet();
+  renderPhoneViewport();
+}
+
+function openSheet(kind) {
+  const cd = currentCityData();
+  const ln = currentLine();
+  if (kind === 'editTags') {
+    renderEditTagsSheet();
+  } else if (kind === 'cityPicker') {
+    showSheetHtml(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title"><span>选择城市</span><button onclick="closeSheet()" style="color:var(--ink-3);font-size:13px">关闭</button></div>
+      <div class="ledger" style="margin:0">
+        ${CITIES.map(c => `
+          <button class="ledger-row" onclick="selectCity('${c.id}')">
+            <div class="row-main">
+              <div class="row-title">${c.name}</div>
+              <div class="row-sub">${c.province} · 支持按站点搜索与实时公交</div>
+            </div>
+            ${state.cityId === c.id ? '<span class="section-link">当前</span>' : ''}
+          </button>
+        `).join('')}
+      </div>
+    `);
+  } else if (kind === 'sourcePicker') {
+    showSheetHtml(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title"><span>切换实时数据源（共 3 个）</span><button onclick="closeSheet()" style="color:var(--ink-3);font-size:13px">关闭</button></div>
+      <div class="ledger" style="margin:0">
+        ${SOURCES.map(s => `
+          <button class="ledger-row" onclick="selectSource('${s.id}')">
+            <span class="source-dot ${s.dot}" style="width:10px;height:10px;flex:none"></span>
+            <div class="row-main">
+              <div class="row-title">${s.name}</div>
+              <div class="row-sub">${s.desc}</div>
+            </div>
+            ${state.sourceId === s.id ? '<span class="section-link">当前</span>' : ''}
+          </button>
+        `).join('')}
+      </div>
+    `);
+  } else if (kind === 'newRoute') {
+    renderNewRouteSheet();
+  } else if (kind === 'alightRule') {
+    const curMin = state.commute.phase === 'RIDING' ? state.commute.alertMinutes : state.alightBeforeMinutes;
+    const curMode = state.commute.phase === 'RIDING' ? state.commute.alertMode : state.alightAlertMode;
+    showSheetHtml(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title"><span>下车前多少分钟震动预约</span><button onclick="closeSheet()" style="color:var(--ink-3);font-size:13px">关闭</button></div>
+      <p style="font-size:12px;color:var(--ink-2);margin-bottom:10px">上车锁定车辆并选定下车站后，将按您设定的提前时间触发震动提醒：</p>
+      <div class="rule-pills" style="margin-bottom:12px">
+        ${[1, 2, 3, 5].map(m => `
+          <button class="rule-pill ${curMode === 'minutes' && curMin === m ? 'active ride' : ''}" onclick="setAlightMinutes(${m})">前 ${m} 分钟</button>
+        `).join('')}
+      </div>
+      <div class="ledger" style="margin:0">
+        <button class="ledger-row" onclick="setRideAlertMode('1stop'); closeSheet();">
+          <div class="row-main"><div class="row-title">改为按站数：提前 1 站进站时震动</div><div class="row-sub">适合无预计分钟数据的线路</div></div>
+          ${curMode === '1stop' ? '<span class="section-link">已选</span>' : ''}
+        </button>
+        <button class="ledger-row" onclick="setRideAlertMode('2stops'); closeSheet();">
+          <div class="row-main"><div class="row-title">改为按站数：提前 2 站震动</div><div class="row-sub">早晚高峰车厢拥挤时提前挪向后门</div></div>
+          ${curMode === '2stops' ? '<span class="section-link">已选</span>' : ''}
+        </button>
+      </div>
+    `);
+  } else if (kind === 'waitRule') {
+    showSheetHtml(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title"><span>候车震动提醒时机</span><button onclick="closeSheet()" style="color:var(--ink-3);font-size:13px">关闭</button></div>
+      <p style="font-size:12px;color:var(--ink-2);margin-bottom:10px">按到达候车站前多少分钟震动提醒：</p>
+      <div class="rule-pills" style="margin-bottom:12px">
+        ${[1, 2, 3].map(m => `
+          <button class="rule-pill ${state.waitAlertMode === 'minutes' && state.waitBeforeMinutes === m ? 'active' : ''}" onclick="setWaitMinutes(${m})">前 ${m} 分钟</button>
+        `).join('')}
+      </div>
+      <div class="ledger" style="margin:0">
+        <button class="ledger-row" onclick="state.waitAlertMode='2stops'; if(state.commute.phase==='WAITING'){state.commute.alertMode='2stops';state.commute.alertTriggered=false;} closeSheet(); renderAll();">
+          <div class="row-main"><div class="row-title">提前 2 站震动提醒</div><div class="row-sub">适合准备从写字楼/小区步行去站台</div></div>
+          ${state.waitAlertMode === '2stops' ? '<span class="section-link">已选</span>' : ''}
+        </button>
+        <button class="ledger-row" onclick="state.waitAlertMode='arrived'; if(state.commute.phase==='WAITING'){state.commute.alertMode='arrived';state.commute.alertTriggered=false;} closeSheet(); renderAll();">
+          <div class="row-main"><div class="row-title">车辆进站停靠立即震动</div><div class="row-sub">已在站台候车，低头看手机不漏车</div></div>
+          ${state.waitAlertMode === 'arrived' ? '<span class="section-link">已选</span>' : ''}
+        </button>
+      </div>
+    `);
+  } else if (kind === 'timetable') {
+    const tt = ln.timetable;
+    showSheetHtml(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title"><span>${ln.name} 始发站时刻表</span><button onclick="closeSheet()" style="color:var(--ink-3);font-size:13px">关闭</button></div>
+      <div style="font-size:12.5px;color:var(--ink-2);margin-bottom:10px">
+        首末班：<b class="num">${ln.firstTime || '--'} - ${ln.lastTime || '--'}</b>
+        ${tt.next ? ` · 下一班：<b class="num" style="color:var(--signal)">${tt.next}</b>（${tt.src}）` : ''}
+      </div>
+      ${tt.segments.map(seg => `
+        <div style="display:flex;justify-content:space-between;padding:7px 10px;background:var(--surface-sub);border-radius:8px;margin-bottom:6px;font-size:12px">
+          <b class="num">${seg.from} - ${seg.to}</b>
+          <span>${seg.tip}（约 ${seg.interval} 分钟）</span>
+        </div>
+      `).join('')}
+      ${tt.today.length ? `
+        <div style="font-size:12px;font-weight:700;margin-top:10px">今日发车班次</div>
+        <div class="tt-matrix">${tt.today.map(t => `<span class="tt-cell ${t === tt.next ? 'next' : ''}">${t}</span>`).join('')}</div>
+      ` : ''}
+      ${tt.yesterday.length ? `
+        <div style="font-size:12px;font-weight:700;margin-top:12px">昨日实际发车参考</div>
+        <div class="tt-matrix">${tt.yesterday.map(t => `<span class="tt-cell">${t}</span>`).join('')}</div>
+      ` : ''}
+      <p style="font-size:11.5px;color:var(--ink-3);margin-top:12px">${ln.depDesc}</p>
+    `);
+  } else if (kind === 'transitCode') {
+    showSheetHtml(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title"><span>快捷乘车码</span><button onclick="closeSheet()" style="color:var(--ink-3);font-size:13px">关闭</button></div>
+      <div class="ledger" style="margin:0">
+        ${['支付宝乘车码','微信乘车码','云闪付乘车码'].map(p => `
+          <button class="ledger-row" onclick="state.transitCodePlatform='${p}'; closeSheet(); renderAll();">
+            <div class="row-main"><div class="row-title">${p}</div><div class="row-sub">点击直达刷码页面并设为默认</div></div>
+            ${state.transitCodePlatform === p ? '<span class="section-link">默认</span>' : ''}
+          </button>
+        `).join('')}
+      </div>
+    `);
+  } else if (kind === 'notices') {
+    showSheetHtml(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title"><span>${currentCityObj().name} 公交公告</span><button onclick="closeSheet()" style="color:var(--ink-3);font-size:13px">关闭</button></div>
+      ${cd.notices.map(n => `
+        <div style="padding:12px;border-radius:12px;background:var(--surface-sub);margin-bottom:8px">
+          <div style="font-size:14px;font-weight:700">${n.title}</div>
+          <div style="font-size:12.5px;color:var(--ink-2);margin-top:4px">${n.content}</div>
+          <div style="font-size:11px;color:var(--ink-3);margin-top:6px" class="num">发布时间：${n.date}</div>
+        </div>
+      `).join('')}
+    `);
+  } else if (kind === 'schedule') {
+    showSheetHtml(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title"><span>为 ${ln.name} 设置定时通勤提醒</span><button onclick="closeSheet()" style="color:var(--ink-3);font-size:13px">关闭</button></div>
+      <p style="font-size:12.5px;color:var(--ink-2);margin-bottom:10px">工作日 07:45 自动唤醒并预约「${ln.stops[state.targetStopOrder-1]?.name}」的 ${ln.name}，到站前 ${state.waitBeforeMinutes} 分钟震动。</p>
+      <button class="btn-primary" style="width:100%" onclick="addDemoReminder()">保存 07:45 工作日提醒</button>
+    `);
+  }
+}
+
+function showSheetHtml(html) {
+  document.getElementById('sheetContent').innerHTML = html;
+  document.getElementById('sheetBackdrop').classList.add('open');
+}
+function closeSheet() { document.getElementById('sheetBackdrop').classList.remove('open'); }
+
+/* ==========================================================================
+   RIGHT PANEL RENDERERS
+   ========================================================================== */
+function renderLockscreen() {
+  const pill = document.getElementById('lsPill');
+  const title = document.getElementById('lsTitle');
+  const sub = document.getElementById('lsSub');
+  const bar = document.getElementById('lsBar');
+  const acts = document.getElementById('lsActions');
+  const cd = currentCityData();
+  const c = state.commute;
+
+  if (!state.lockScreenPublic) {
+    pill.className = 'ls-pill wait'; pill.textContent = '隐私模式';
+    title.textContent = '追客 · 追踪中';
+    sub.textContent = '已关闭锁屏明文显示，解锁后查看详情。';
+    bar.style.width = '30%';
+    acts.innerHTML = `<button class="ls-act" onclick="state.lockScreenPublic=true; renderAll();">恢复锁屏显示</button>`;
+    return;
+  }
+
+  if (c.phase === 'IDLE') {
+    pill.className = 'ls-pill wait'; pill.textContent = '待命中';
+    title.textContent = '尚未开启通勤预约';
+    sub.textContent = '在首页选择附近站点并预约候车，锁屏焦点通知将实时同步。';
+    bar.className = 'ls-progress-fill'; bar.style.width = '0%';
+    acts.innerHTML = `
+      <button class="ls-act primary" onclick="loadScenario('home_multi_reserve')">一键胶囊预约</button>
+      <button class="ls-act" onclick="loadScenario('onboard_buzz')">试下车震动</button>
+    `;
+  } else if (c.phase === 'WAITING') {
+    const lead = getLeadingWatchedInfo();
+    const isArr = lead && lead.stopsAway === 0 && lead.bus.isArrived;
+    const isSoon = lead && ((lead.etaSec >= 0 && lead.etaSec <= 45) || lead.stopsAway === 0);
+    pill.className = 'ls-pill ' + (c.alertTriggered ? 'buzz' : 'wait');
+    pill.textContent = c.alertTriggered ? '震动提醒已触发' : `候车预约 · ${waitRuleLabel()}`;
+    title.textContent = lead
+      ? `${lead.line.name}（${lead.bus.plate}）${isArr ? '已到达 ' + c.stopName : (isSoon ? '即将到达 ' + c.stopName : '距 ' + c.stopName + ' 约 ' + (lead.etaSec > 0 ? Math.max(1, Math.round(lead.etaSec/60)) + ' 分钟' : lead.stopsAway + ' 站'))}`
+      : `正在守候 ${c.stopName}`;
+    sub.textContent = lead ? `还剩 ${lead.stopsAway} 站 · ${fmtDist(lead.dist)} · 车速 ${lead.bus.speed.toFixed(1)} km/h` : '实时刷新中…';
+    bar.className = 'ls-progress-fill' + (c.alertTriggered ? ' buzz' : '');
+    bar.style.width = lead ? `${Math.min(100, Math.max(15, 100 - lead.stopsAway * 18))}%` : '20%';
+    acts.innerHTML = `
+      <button class="ls-act primary" onclick="triggerBoardMe()">我上车了</button>
+      <button class="ls-act" onclick="openSheet('transitCode')">乘车码</button>
+      <button class="ls-act" onclick="endCommute()">结束</button>
+    `;
+  } else {
+    const ln = cd.lines[c.boardedLineKey];
+    const bus = ln.buses.find(b => b.busId === c.lockedBusId);
+    const stopsLeft = Math.max(0, c.alightOrder - bus.order);
+    const eta = estimateEtaSec(ln, bus, c.alightOrder);
+    const dist = calcDistanceToStop(ln, bus, c.alightOrder);
+    pill.className = 'ls-pill ' + (c.alertTriggered ? 'buzz' : 'ride');
+    pill.textContent = c.alertTriggered ? '即将到站 · 已震动' : `下车预约 · ${alightRuleLabel(c.alertMode, c.alertMinutes)}`;
+    title.textContent = `${ln.name} ${(stopsLeft === 0 && bus.isArrived) ? '已到达下车站「' + c.alightStopName + '」' : '距下车站「' + c.alightStopName + '」约 ' + (eta > 0 ? Math.max(1, Math.round(eta/60)) + ' 分钟' : Math.max(1, stopsLeft) + ' 站')}`;
+    sub.textContent = `已锁定 ${bus.plate} · 剩 ${stopsLeft} 站 · ${fmtDist(dist)} · 车速 ${bus.speed.toFixed(1)} km/h`;
+    bar.className = 'ls-progress-fill ' + (c.alertTriggered ? 'buzz' : 'ride');
+    bar.style.width = `${Math.min(100, Math.max(20, (bus.order / Math.max(1, c.alightOrder)) * 100))}%`;
+    acts.innerHTML = `
+      <button class="ls-act primary ride" onclick="endCommute()">已下车 · 结束</button>
+      <button class="ls-act" onclick="fireVibrationAlert('下车震动提醒：还有 ${c.alertMinutes} 分钟到达 ${c.alightStopName}', '已锁定 ${ln.name}（${bus.plate}），距下车站 ${fmtDist(dist)}，请准备下车。', '已下车 · 结束')">触发震动</button>
+    `;
+  }
+}
+
+function renderCoveragePanel() {
+  document.querySelectorAll('.coverage-tab').forEach(b => {
+    b.classList.toggle('active', b.dataset.src === state.coverageTab);
+  });
+  const list = FIELD_INVENTORY[state.coverageTab] || [];
+  document.getElementById('fieldGrid').innerHTML = list.map(f => {
+    const isLit = (state.sourceId === state.coverageTab) && f.pages.includes(state.view);
+    return `
+      <div class="field-row ${isLit ? 'lit' : ''}">
+        <div class="field-key">${f.key}</div>
+        <div class="field-val">${f.ui}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+/* ==========================================================================
+   STATE MUTATORS & NAVIGATION
+   ========================================================================== */
+function switchTab(tab) { state.activeTab = tab; state.view = tab; renderAll(); }
+function openStop(stopId) {
+  state.selectedStopId = stopId;
+  state.selectedPlatformIdx = 0;
+  state.stopLineQuery = '';
+  const st = currentStop();
+  state.stopCheckedLines = new Set(st.lineRefs);
+  state.view = 'stop';
+  renderAll();
+}
+function openLine(lineKey, targetOrder) {
+  state.selectedLineKey = lineKey;
+  state.targetStopOrder = targetOrder || 1;
+  state.lineSubTab = 'rail';
+  state.view = 'line';
+  renderAll();
+}
+function openCommuteFromCapsule() {
+  if (state.commute.phase === 'RIDING' && state.commute.boardedLineKey) openLine(state.commute.boardedLineKey, state.commute.alightOrder);
+  else { state.view = 'home'; state.activeTab = 'home'; renderAll(); }
+}
+function toggleStopLine(lk) {
+  if (state.stopCheckedLines.has(lk)) state.stopCheckedLines.delete(lk);
+  else state.stopCheckedLines.add(lk);
+  renderAll();
+}
+function selectAllStopLines() {
+  currentStop().lineRefs.forEach(lk => state.stopCheckedLines.add(lk));
+  renderAll();
+}
+function selectCity(cityId) {
+  dismissBuzz();
+  state.cityId = cityId;
+  const city = currentCityObj();
+  state.sourceId = city.defaultSource;
+  state.coverageTab = state.sourceId;
+  state.homeStopQuery = '';
+  state.stopLineQuery = '';
+  const cd = currentCityData();
+  state.selectedStopId = cd.stops[0].id;
+  state.selectedLineKey = Object.keys(cd.lines)[0];
+  const ln = currentLine();
+  state.targetStopOrder = Math.min(ln.stops.length, Math.max(2, Math.ceil(ln.stops.length / 2)));
+  state.stopCheckedLines = new Set(cd.stops[0].lineRefs);
+  state.commute.phase = 'IDLE';
+  closeSheet();
+  renderAll();
+}
+function selectSource(srcId) {
+  state.sourceId = srcId;
+  state.coverageTab = srcId;
+  // Auto-switch to a representative city if user wants to preview Chelaile/Mygolbs unique fields
+  if (srcId === 'CHELAILE' && state.cityId === 'yueyang') { selectCity('shenzhen'); return; }
+  if (srcId === 'MYGOLBS' && state.cityId === 'yueyang') { selectCity('putian'); return; }
+  if (srcId === 'SMARTBUS' && (state.cityId === 'shenzhen' || state.cityId === 'putian')) { selectCity('yueyang'); return; }
+  closeSheet();
+  renderAll();
+}
+function adjustNearbyLimit(delta) {
+  const allowed = [2, 3, 4, 5, 6, 8];
+  const idx = allowed.indexOf(state.nearbyStopLimit);
+  const next = allowed[Math.max(0, Math.min(allowed.length - 1, (idx < 0 ? 1 : idx) + delta))];
+  state.nearbyStopLimit = next;
+  renderAll();
+}
+function setAlightMinutes(m) {
+  state.alightBeforeMinutes = m;
+  state.alightAlertMode = 'minutes';
+  if (state.commute.phase === 'RIDING') {
+    state.commute.alertMinutes = m;
+    state.commute.alertMode = 'minutes';
+    state.commute.alertTriggered = false;
+  }
+  closeSheet();
+  renderAll();
+}
+function setWaitMinutes(m) {
+  state.waitBeforeMinutes = m;
+  state.waitAlertMode = 'minutes';
+  if (state.commute.phase === 'WAITING') {
+    state.commute.alertMinutes = m;
+    state.commute.alertMode = 'minutes';
+    state.commute.alertTriggered = false;
+  }
+  closeSheet();
+  renderAll();
+}
+function setRideAlertMode(mode) {
+  state.alightAlertMode = mode;
+  if (state.commute.phase === 'RIDING') {
+    state.commute.alertMode = mode;
+    state.commute.alertTriggered = false;
+  }
+  renderAll();
+}
+function swapDirectionDemo() {
+  const ln = currentLine();
+  ln.direction = 1 - ln.direction;
+  const tmp = ln.startStop; ln.startStop = ln.endStop; ln.endStop = tmp;
+  ln.stops.reverse().forEach((s, i) => { s.order = i + 1; });
+  renderAll();
+}
+function addDraftLeg() {
+  const cd = currentCityData();
+  const s0 = cd.stops[0]?.name || '起点站';
+  const s1 = cd.stops[cd.stops.length - 1]?.name || '终点站';
+  state.newRouteDraft.legs.push({ from: s0, to: s1, lines: Object.values(cd.lines)[0]?.name || '1路' });
+  renderNewRouteSheet();
+}
+function removeDraftLeg(idx) {
+  state.newRouteDraft.legs.splice(idx, 1);
+  renderNewRouteSheet();
+}
+function saveNewRoute() {
+  const d = state.newRouteDraft;
+  const name = d.name.trim() || `${d.group}通勤 #${state.commuteRoutes.length + 1}`;
+  state.commuteRoutes.unshift({
+    id: 'r_' + Date.now(),
+    name,
+    group: d.group,
+    legs: d.legs.map(l => ({
+      from: l.from,
+      to: l.to,
+      lines: l.lines.split(/[\/,，、]+/).map(s => s.trim()).filter(Boolean),
+      eta: '实时追踪就绪',
+      stops: 3
+    }))
+  });
+  state.newRouteDraft.name = '';
+  closeSheet();
+  state.view = 'routes';
+  state.activeTab = 'routes';
+  renderAll();
+}
+function deleteCommuteRoute(id) {
+  state.commuteRoutes = state.commuteRoutes.filter(r => r.id !== id);
+  renderAll();
+}
+function startCommuteRoute(id) {
+  const r = state.commuteRoutes.find(x => x.id === id);
+  if (!r || !r.legs.length) return;
+  const cd = currentCityData();
+  const leg0 = r.legs[0];
+  const matchedKeys = Object.entries(cd.lines)
+    .filter(([, ln]) => leg0.lines.some(name => ln.name.includes(name) || name.includes(ln.name)))
+    .map(([k]) => k);
+  const keys = matchedKeys.length ? matchedKeys : [Object.keys(cd.lines)[0]];
+  startWaitingReservation(keys, leg0.from);
+  state.view = 'home';
+  state.activeTab = 'home';
+  renderAll();
+}
+function switchCoverageTab(src) { state.coverageTab = src; renderCoveragePanel(); }
+function toggleReminder(id) {
+  const r = state.scheduledReminders.find(x => x.id === id);
+  if (r) r.enabled = !r.enabled;
+  renderAll();
+}
+function addDemoReminder() {
+  const ln = currentLine();
+  state.scheduledReminders.unshift({
+    id: 'sr_' + Date.now(), time: '07:45', repeat: '工作日 (周一至周五)',
+    line: `${ln.name} · ${ln.stops[state.targetStopOrder-1]?.name}`, autoTrack: true, enabled: true
+  });
+  closeSheet();
+  switchTab('routes');
+}
+function toggleTheme() {
+  document.documentElement.classList.toggle('dark');
+  const isDark = document.documentElement.classList.contains('dark');
+  document.getElementById('btnDark').textContent = isDark ? '浅色站台模式' : '深色夜间模式';
+}
+function toggleAutoTick() {
+  state.autoTick = !state.autoTick;
+  document.getElementById('btnToggleSim').textContent = state.autoTick ? '实时模拟：运行中' : '实时模拟：已暂停';
+}
+
+function loadScenario(sc) {
+  resetCityData();
+  dismissBuzz();
+  closeSheet();
+  state.lineSubTab = 'rail';
+  state.favGroup = '全部';
+  state.homeStopQuery = '';
+  state.stopLineQuery = '';
+  document.querySelectorAll('.scenario-btn').forEach(b => b.classList.toggle('active', b.dataset.sc === sc));
+
+  if (sc === 'home') {
+    selectCity('yueyang');
+    state.view = 'home'; state.activeTab = 'home';
+  } else if (sc === 'home_multi_reserve') {
+    selectCity('yueyang');
+    state.view = 'home'; state.activeTab = 'home';
+    startWaitingReservation(['yy_1_0', 'yy_24_0'], '集英学校');
+    return;
+  } else if (sc === 'edit_tags') {
+    selectCity('yueyang');
+    state.view = 'home'; state.activeTab = 'home';
+    renderAll();
+    openSheet('editTags');
+    return;
+  } else if (sc === 'dual_arrive') {
+    selectCity('yueyang');
+    startWaitingReservation(['yy_1_0', 'yy_24_0'], '集英学校');
+    state.view = 'home'; state.activeTab = 'home';
+    renderAll();
+    triggerBoardMe();
+    return;
+  } else if (sc === 'onboard_buzz') {
+    selectCity('yueyang');
+    const ln = CITY_DATA.yueyang.lines.yy_1_0;
+    const bus = ln.buses[0];
+    bus.order = 6; bus.progress = 0.78; bus.isArrived = false; bus.etaSec = 55;
+    confirmBoardBus('yy_1_0', '37');
+    state.commute.alightOrder = 6;
+    state.commute.alightStopName = ln.stops[5].name;
+    state.targetStopOrder = 6;
+    const exactDist = calcDistanceToStop(ln, bus, 6);
+    renderAll();
+    fireVibrationAlert(
+      `下车震动提醒：还有 ${state.alightBeforeMinutes} 分钟到达 ${ln.stops[5].name}`,
+      `已锁定 1路（${bus.plate}），距下车站 ${fmtDist(exactDist)}，请提前准备下车。`,
+      '已下车 · 结束'
+    );
+    return;
+  } else if (sc === 'new_route') {
+    selectCity('yueyang');
+    state.view = 'routes'; state.activeTab = 'routes';
+    renderAll();
+    openSheet('newRoute');
+    return;
+  } else if (sc === 'settings') {
+    selectCity('yueyang');
+    state.view = 'more'; state.activeTab = 'more';
+  } else if (sc === 'source_compare') {
+    selectCity('shenzhen');
+    openLine('cl_320_0', 3);
+    return;
+  }
+  renderAll();
+}
+
+// Collapse Transit Code FAB to compact QR icon on scroll down, expand on scroll up (matches Trackr TransitCodeFab)
+let lastViewportScroll = 0;
+document.getElementById('appViewport').addEventListener('scroll', (e) => {
+  const top = e.target.scrollTop;
+  const fab = document.getElementById('transitFab');
+  if (!fab || fab.style.display === 'none') return;
+  if (top > lastViewportScroll + 10 && top > 40) fab.classList.add('compact');
+  else if (top < lastViewportScroll - 10 || top <= 20) fab.classList.remove('compact');
+  lastViewportScroll = top;
+});
+
+setInterval(() => { if (state.autoTick) stepSimulation(false); }, 5000);
+renderAll();
+</script>
+</body>
+</html>

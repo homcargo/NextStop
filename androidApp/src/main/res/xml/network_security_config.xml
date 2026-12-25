@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  明文流量策略。
+
+  为什么只能全局放行（cleartextTrafficPermitted="true"）：
+  - 车来了 / 掌上公交 / 高德之外的「公交e出行」数据源全是裸 http——bootstrap 是两个固定 IP
+    （123.232.38.10:9999 / 113.128.251.52:9999），真正承载数据的服务器 IP:端口 是 bootstrap
+    运行时按城市返回的，无法在构建期枚举；Android 的 networkSecurityConfig 不支持 IP 段或通配。
+  - 其余请求（车来了、更新检查）都是 https，策略上不受影响；风险敞口只在该数据源的明文链路
+    （被注入假的到站文本）。要收紧只能给该数据源做代理或等其支持 https。
+
+  改动这里前先读 docs/optimization.md §1.6。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

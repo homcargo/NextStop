@@ -1,0 +1,52 @@
+package com.trackr
+
+import android.app.Application
+import com.trackr.data.local.StorageBackend
+import com.trackr.data.repository.IRouteGroupRepository
+import com.trackr.data.repository.IScheduledReminderRepository
+import com.trackr.data.repository.ITransitRepository
+import com.trackr.di.AppScopeQualifier
+import com.trackr.di.appModules
+import com.trackr.startup.TrackrStartup
+import com.trackr.widget.FavoritesShortcutWidgetSync
+import kotlinx.coroutines.CoroutineScope
+import org.koin.android.ext.android.get
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.GlobalContext
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+
+class TrackrApp : Application() {
+
+    override fun onCreate() {
+        super.onCreate()
+
+        // 网络客户端、数据源、存储和三个仓库由 Koin 构建。startKoin 只登记定义，不建任何实例
+        startKoinOnce()
+
+        // 打开本地存储（第 9 步：USE_NEW_STORE 开时先把旧 SharedPreferences 导入 Room / DataStore，只读不删）
+        // 与三个仓库的首次构建都放到 IO 线程：Application.onCreate 不再读盘，页面/小组件/接收器用
+        // TrackrStartup.await() 等它完成
+        TrackrStartup.start(get<CoroutineScope>(AppScopeQualifier)) {
+            get<StorageBackend>()
+            // 三个仓库按原来的顺序在这里取一次（构建时读盘）
+            get<ITransitRepository>()
+            get<IScheduledReminderRepository>()
+            get<IRouteGroupRepository>()
+            // 收藏真变了才同步桌面快捷方式和小组件（原来在 MainActivity 里，App 不打开就不同步）
+            get<FavoritesShortcutWidgetSync>().start()
+        }
+    }
+
+    private fun startKoinOnce() {
+        // 生产环境每个进程只会走一次；Robolectric 每个用例都新建 Application，而 Koin 的全局容器跨用例保留，先停掉旧的
+        if (GlobalContext.getOrNull() != null) {
+            TrackrStartup.reset()
+            stopKoin()
+        }
+        startKoin {
+            androidContext(this@TrackrApp)
+            modules(appModules)
+        }
+    }
+}
