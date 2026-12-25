@@ -32,7 +32,7 @@ android {
     namespace = "com.trackr"
 
     defaultConfig {
-        applicationId = "com.github.hom.trackr"
+        applicationId = "com.homcargo.NextStop"
         versionCode = 8
         versionName = "1.0.3"
 

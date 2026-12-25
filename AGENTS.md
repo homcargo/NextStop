@@ -33,7 +33,7 @@
 
 ## 工程结构
 
-- `:androidApp`（目录 `androidApp/`）：Android 应用，applicationId `com.github.hom.trackr`，包名 `com.trackr`。第 17 步起页面和 ViewModel 都搬走了，这里只剩 Android 平台部分：
+- `:androidApp`（目录 `androidApp/`）：Android 应用，applicationId `com.homcargo.NextStop`，包名 `com.trackr`。第 17 步起页面和 ViewModel 都搬走了，这里只剩 Android 平台部分：
   - `MainActivity`：只读 Intent（小组件 / 快捷方式 / 通知跳转、乘车码快捷方式），然后 `setContent { TrackrRoot() }`。数据层就绪前显示启动占位（`TrackrStartup.isReady`）。
   - `TrackrApp`：启动 Koin，`appModules = appModule + platformBridgeModule + trackrModules`（`trackrModules` 来自 `:composeApp`）。`platformBridgeModule` 给出功能模块要的平台接口的 Android 实现（乘车码、签名、`LiveUpdateSettings`、`UserLocationStore`、版本号 `AppVersionInfo` 等）。`onCreate` 只登记 Koin 定义；`StorageBackend` 打开、旧数据导入和仓库首次构建交给 `TrackrStartup`（IO 线程），页面、小组件、广播接收器访问数据层前先 `TrackrStartup.await()`。
   - 其余：存储（`StorageBackend`、USE_NEW_STORE 开关、旧 SharedPreferences 仓库 `TransitRepository` / `RouteGroupRepository` / `ScheduledReminderRepository`）、定位、更新检查、追踪服务与通知、厂商适配、广播、小组件。

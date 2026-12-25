@@ -12,8 +12,8 @@ import java.io.File
  *   文件不存在或内容认不出时用默认值。改完要杀进程重开才生效：
  *
  *   ```
- *   adb shell run-as com.github.hom.trackr sh -c 'echo old > files/store_switch'
- *   adb shell am force-stop com.github.hom.trackr
+ *   adb shell run-as com.homcargo.NextStop sh -c 'echo old > files/store_switch'
+ *   adb shell am force-stop com.homcargo.NextStop
  *   ```
  *   恢复：把 `old` 换成 `new`，或 `rm files/store_switch`。
  *
